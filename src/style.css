@@ -44,7 +44,8 @@ nav button {height:43px; min-width:43px; font-size:13px}
 .track:after {left:66.66%}
 #fill {height:100%; background:white; min-width:4px; width:0}
 .stat,main {position:fixed; bottom:max(4.8vh, env(safe-area-inset-bottom)); text-align:center}
-.stat {text-shadow:0 1px 14px #14345747; line-height:1}
+.stat {text-shadow:0 1px 3px #0b2740a6,0 0 14px #0f2f5380; line-height:1}
+header .identity,#progress {text-shadow:0 1px 3px #0b274099,0 0 9px #0f2f5380}
 #timer {left:var(--pad); text-align:left}
 #velocity {right:var(--pad); text-align:right}
 .stat strong {font-size:clamp(40px,3.7vw,67px); letter-spacing:-2.3px; font-weight:700; display:block; margin-top:7px}
@@ -75,6 +76,7 @@ body:not([data-phase=hike]) #skip, body:not([data-phase=finish]) #result,
 body:not([data-phase=loading]) #loading, body[data-phase=loading] #progress {display:none}
 @media(max-width:820px),(pointer:coarse) {
   :root {--pad:19px}
+  .veil {background:linear-gradient(180deg,#09396954,transparent 16%,transparent 62%,#0c244a7a 77%,#061c39b3)}
   header {top:max(23px, env(safe-area-inset-top))}
   .identity svg {width:40px}
   .identity {gap:8px}

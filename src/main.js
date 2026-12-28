@@ -56,8 +56,9 @@ function clearInput() {
   document.querySelectorAll('.held').forEach(b => b.classList.remove('held'));
 }
 addEventListener('blur', clearInput);
-document.addEventListener('visibilitychange', () => { last = 0; clearInput(); });
-addEventListener('pointerdown', audio.unlock, { capture: true });
+document.addEventListener('visibilitychange', () => { last = 0; clearInput(); audio.background(document.hidden); });
+// Browsers grant touch activation on release, and mouse activation on press.
+for (const type of ['pointerdown', 'pointerup', 'touchend']) addEventListener(type, audio.unlock, { capture: true });
 addEventListener('keydown', e => {
   audio.unlock();
   if (!loaded || e.repeat) return;

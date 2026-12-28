@@ -77,6 +77,11 @@ export function soundscape() {
     state.unlocked = ctx.state === 'running';
   }
 
+  // Background tabs stop animation frames, so silence the held noise with them.
+  function background(hidden) {
+    if (ctx) hidden ? ctx.suspend() : ctx.resume();
+  }
+
   function update(r) {
     if (!ctx) return;
     const p = mixLevels(r);
@@ -127,5 +132,5 @@ export function soundscape() {
     state.muted = !state.muted;
     if (master) master.gain.setTargetAtTime(state.muted ? 0 : .72, ctx.currentTime, .012);
   }
-  return { unlock, update, event, toggle, state };
+  return { unlock, background, update, event, toggle, state };
 }

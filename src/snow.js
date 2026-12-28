@@ -71,6 +71,9 @@ export function spray(scene) {
         spark = hot;
         vec4 eye = modelViewMatrix*vec4(position,1.);
         gl_Position = projectionMatrix*eye;
+        // Bias depth toward the lens so the slope does not slice soft puffs.
+        vec4 front = projectionMatrix*vec4(eye.xy,min(eye.z+1.4*size,-.1),1.);
+        gl_Position.z = front.z/front.w*gl_Position.w;
         gl_PointSize = max(1., pixels * size / max(1., -eye.z));
       }`,
     fragmentShader: `

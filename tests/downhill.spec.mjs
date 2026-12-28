@@ -193,6 +193,14 @@ test('first pointer unlock, mute, bootpack, skip, charge, powder and tap restart
   await page.keyboard.up('Space');
   await page.waitForFunction(() => window.__POWDER_DEBUG__.run.height > 1);
   await page.waitForFunction(() => window.__POWDER_DEBUG__.audio.events.land === 1);
+  // Hidden pages receive no frames. The context must pause and resume with them.
+  for (const hidden of [true, false]) {
+    await page.evaluate(hidden => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await page.waitForFunction(on => window.__POWDER_DEBUG__.audio.unlocked === on, !hidden);
+  }
   if (isMobile) {
     const button = await page.locator('[data-key=ArrowLeft]').boundingBox();
     await page.mouse.move(button.x + 12, button.y + 15);
