@@ -1,6 +1,7 @@
 // Powder Day, the game: which phase it is in, where the camera stands and what the skier is doing.
 // world.js draws the mountain and ski.js handles the skiing.
 // Facing downhill (+z), +x is the rider's left and the left of the screen.
+import { parkResult } from "./freestyle.js";
 import { clamp, lerp, smooth, LIFT } from "./land.js";
 import { RUNS, FINISH_Z } from "./course.js";
 import { VIEWS, PROPS, LIFT_SIDE, LINE_OFF } from "./places.js";
@@ -169,6 +170,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     const best = S.slalom ? { slalom: scoreSlalom(S.slalom, time, save) } : save.recordRun(state.run, { time, top });
     const out = { run: state.run, time, top, drop: Math.round(k.y0 - k.y), jumps: k.jumps, ...best };
     state.speed = Math.round(k.v * 3.6);
+    if (k.park?.eligible) out.park = parkResult(k.park, save);
     to("finish");
     bus.emit("finish", out);
     light(day === LAST ? 4.3 : BASE_HOUR[save.data.rides % 5]);
@@ -201,6 +203,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     leaveGate() { if (state.phase !== "gate") return; to("top"); shift(() => { rest = stand("top"); }, 1.4); },
     home() { if (["top", "finish", "run", "lift"].includes(state.phase)) goBase(0); },
     pause({ on }) { if (!["lift", "run"].includes(state.phase) || state.paused === !!on) return; state.paused = !!on; keys = {}; bus.emit("pause", { paused: state.paused }); },
+    spin() { if (state.phase === "run" && !state.paused) k.park?.arm(); },
     steer({ x }) { if (state.phase === "run") actSteer = -clamp(+x || 0, -1, 1); },
     brake({ on }) { if (state.phase === "run") actBrake = !!on; },
     previewSky({ sky }) { skyPreview = sky; },
@@ -293,6 +296,8 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
 
     if (state.phase === "lift" || state.phase === "run") { hudClock += dt; if (hudClock >= 0.1) { hudClock = 0; bus.emit("hud"); } }
 
+    S.park = state.phase === "run" && k.run === "park" && k.z < 520;
+    S.spin = S.park && !calm() ? k.park.spin : 0;
     S.phase = state.phase; S.gate = state.gate; S.day = day;
     view.pos[0] = cam.x; view.pos[1] = cam.y; view.pos[2] = cam.z;
     view.yaw = cam.yaw; view.pitch = cam.pitch; view.roll = cam.roll; view.fov = cam.fov;

@@ -1,5 +1,6 @@
 // The made things: the skier now, the lift and the village as they are dressed in.
 // Every model pack shares one small set of materials, chosen by the material names in the files.
+import { parkPaint } from "./freestyle.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -190,6 +191,7 @@ export function skier(ctx) {
   const group = new THREE.Group();
   group.visible = false;
   group.rotation.order = "YXZ";
+  let marks;
   ctx.scene.add(group);
   let mixer = null, carve = null, stand = null, lean = 0, tall = 1, roll = 0;
   let makeGhost, showGhost;
@@ -210,6 +212,8 @@ export function skier(ctx) {
       part.stats = { skier: 1 };
     }),
     update(S, E, camera, time, dt) {
+      if (S.park && !marks) marks = parkPaint(ctx);
+      if (marks) marks.visible = !!S.park;
       const k = S.skier;
       if (S.ghost && makeGhost && !showGhost) showGhost = makeGhost();
       if (showGhost) showGhost(S.ghost, k);
@@ -228,7 +232,7 @@ export function skier(ctx) {
       // a fall puts you on your side for a moment
       roll += ((k.stun > 0 ? Math.min(1, k.stun * 2.2) * 1.25 : 0) - roll) * e;
       group.position.set(k.x, k.y + (k.stun > 0 ? 0.12 * roll : 0), k.z);
-      group.rotation.set(k.pitch, k.a, roll);
+      group.rotation.set(k.pitch, k.a + (S.spin || 0), roll);
     }
   };
   return part;

@@ -40,6 +40,7 @@ export function createSave(storage) {
     get data() { return data; },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
+    keepStyle(score) { data.styleBest = score; write("style"); },
     hasGlass: (id) => data.glasses.includes(id),
     toggleGlass(id) { const i = data.glasses.indexOf(id); if (i < 0) data.glasses.push(id); else data.glasses.splice(i, 1); write("glasses"); return i < 0; },
 

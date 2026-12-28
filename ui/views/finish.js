@@ -3,6 +3,7 @@ import { h, num, clock, clockWords, ja } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
 import { raceResult } from "./slalom.js";
 import { torn, inkStamp } from "../parts/things.js";
+import { parkScore } from "./freestyle.js";
 
 export function finishView(ctx, { result }) {
   const { game, content, safety, save } = ctx;
@@ -27,6 +28,7 @@ export function finishView(ctx, { result }) {
         h("p.stubend-time.lop-num", null, h("span.lop-sr", null, "Time: " + clockWords(r.time)), h("span", { "aria-hidden": "true" }, clock(r.time))),
         mark ? h("p.stubend-mark", null, mark[1]) : mine && mine.best ? h("p.stubend-mark", null, "Your best is ", h("b.lop-num", null, clock(mine.best))) : null,
         h("dl.stubend-more", null, cell("Top speed", num(r.top), "km/h"), cell("Vertical drop", num(r.drop), "m"), r.jumps ? cell("Jumps", num(r.jumps)) : null),
+        r.park ? parkScore(r.park) : null,
         h("div.stubend-go", null, again, home)),
       slip));
     let paceNote = "";

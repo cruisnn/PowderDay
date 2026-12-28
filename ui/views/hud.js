@@ -4,6 +4,7 @@ import { h, liveText, num, ja } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
 import { raceTicket } from "./slalom.js";
 import { lanyard } from "../parts/things.js";
+import { parkTicket } from "./freestyle.js";
 
 export function hudView(ctx, { phase }) {
   const { game, content, save } = ctx, s = game.state, off = [], lift = phase === "lift";
@@ -64,6 +65,7 @@ export function hudView(ctx, { phase }) {
     off.push(() => clearTimeout(noteTimer));
     off.push(game.on("jump", ({ air }) => { if (air >= 0.4) shout(air.toFixed(1) + " seconds in the air"); }));
     off.push(game.on("bump", ({ kind }) => shout({ tree: "That was a tree.", fence: "That was the fence.", fall: "Up you get." }[kind] || "Up you get.")));
+    if (game.skier.park) parkTicket(ctx, el, ticket, off, shout);
     el.append(note, pads(ctx, off));
     if (!save.saw("steer")) el.append(hint(ctx, off));
   }

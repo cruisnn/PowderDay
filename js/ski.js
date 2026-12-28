@@ -1,5 +1,6 @@
 // How a skier moves on this mountain. Pure maths: hand it the height of the snow and it can ski a whole run in Node.
 // Facing downhill (+z), +x is the rider's left. steer runs from -1 to 1, and 1 turns towards +x.
+import { parkLine } from "./freestyle.js";
 import { clamp, lerp } from "./land.js";
 import { RUNS, FINISH_Z, featureHeight, bounds, groomed } from "./course.js";
 
@@ -42,10 +43,23 @@ export function createSkier({ groundAt, emit = () => {} }) {
     const s = at || RUNS[run].start;
     Object.assign(k, { run, x: s.x, z: s.z, a: s.a, v: at && at.v !== undefined ? at.v : 2.5, vh: 0, vy: 0, lean: 0, air: false, airT: 0, high: 0, slide: false, stun: 0, t: 0, top: 0, jumps: 0, done: false, stopped: false });
     const sx = Math.sin(k.a), sz = Math.cos(k.a);
+    k.park = run === "park" ? parkLine(k, emit) : null;
     k.y = H(k.x, k.z, sx, sz); k.y0 = k.y; wallCool = 0; carry = 0;
     // already moving when you are set down: moving with the slope, not launched off it
     k.slope = (H(k.x + sx * 0.7, k.z + sz * 0.7, sx, sz) - k.y) / 0.7;
     k.vy = k.v * k.slope / Math.sqrt(1 + k.slope * k.slope);
+  }
+
+  // Same ballistic arc and contact surface as sub(). Only sampled on a called
+  // take-off. Count whole ticks before contact to leave the skis facing downhill.
+  function airtime() {
+    const sx = Math.sin(k.a), sz = Math.cos(k.a);
+    for (let i = 1; i <= 240; i++) {
+      const t = i / 120;
+      const x = k.x + sx * k.vh * t, z = k.z + sz * k.vh * t;
+      if (k.y + k.vy * t - GRAV * t * t / 2 <= H(x, z, sx, sz)) return (i - 1) / 120;
+    }
+    return 2;
   }
 
   function trees() {
@@ -137,6 +151,7 @@ export function createSkier({ groundAt, emit = () => {} }) {
       if (k.high < 1.5) trees();
       if (!k.air && (k.x !== px || k.z !== pz)) k.y = H(k.x, k.z, sx, sz);   // pushed aside by a fence or a tree: stay on the snow
     }
+    if (k.park && k.z < 530) k.park.step(airtime);
     if (k.v > k.top) k.top = k.v;
     if (!k.done && k.z >= FINISH_Z) k.done = true;
   }

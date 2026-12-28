@@ -339,6 +339,22 @@
   .gate-hung .status { z-index: 2; }
 }
 
+/* The park judge and the button for calling a spin. */
+.park-status { padding: .4rem .5rem; background: var(--hokkaido-night); color: var(--spray-cyan); display: grid; font-size: var(--step-fine); }
+.park-status b { color: var(--powder-white); }
+.pass-paper:has(.park-status:not([hidden])) :is(.pass-small, .line) { display: none; }
+.pd .spin { position: absolute; top: calc(var(--top) + 3.875rem); right: var(--right); display: grid; gap: .2rem; padding: .625rem .75rem; text-align: center; min-width: 7.25rem; }
+.spin span { color: var(--spray-cyan); font-size: var(--step-fine); }
+.spin[aria-disabled=true] { cursor: default; }
+.park-score { margin-top: .75rem; border-top: 1px solid var(--frost-line); padding-top: .625rem; }
+@media (max-width: 22rem) {
+  .pd .spin { min-width: 0; padding-inline: .375rem; }
+  .pass:has(.park-status) { width: 10rem; }
+}
+@media (max-height: 30rem) {
+  .view:has(.spin) .hint { right: calc(var(--right) + 8rem); }
+}
+
 /* ---------- the hut ---------- */
 .view[data-view="hut"] { overflow: auto; }
 .hut { pointer-events: auto; min-height: 100%; }
