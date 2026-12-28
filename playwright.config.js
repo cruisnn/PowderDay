@@ -9,7 +9,8 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:4176",
     browserName: "chromium",
     headless: true,
-    launchOptions: { args: ["--mute-audio", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] }
+    launchOptions: { args: ["--mute-audio", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog",
+      "--enable-gpu", "--use-gl=angle", "--use-angle=swiftshader", "--disable-accelerated-2d-canvas", "--ignore-gpu-blocklist"] }
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },

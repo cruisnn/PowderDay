@@ -1,20 +1,42 @@
 # Powder Day
 
-[Play Powder Day](https://cruisnn.github.io/PowderDay/) in your browser on desktop or mobile.
+A single-player downhill run through a fictional Japanese ski area. Serve the repository root with `python3 -m http.server 8000` and open `http://localhost:8000/` in a WebGL 2 browser. All models and runtime dependencies are local.
 
-Choose **Start** to explore the town square. Walk with WASD or the arrow keys and drag to look around. Q and E turn the view too. On touchscreens, hold the walk arrows and drag with your other thumb. Tap a rider to say hello.
+## Ski the course
 
-Walk up to the glowing lodge window or choose **Lodge window** to inspect the glasses. Use the arrows or the resort list to move along the sill. Mark the mountains you’ve skied to save your collection. Walk into the chairlift queue or choose **Chairlift** to scan your pass and ride to the summit.
+- Press Space or tap Start run. Use the arrow keys or WASD to steer, tuck and brake. The skis follow the broad bends when you release the edges.
+- Hold Space to preload a jump and release to pop. In the air, hold left or right to spin and G to grab. Stop turning near a full rotation to land cleanly. On touchscreens, use the two steering buttons and the four action buttons together.
+- Steer into the left fork before 360 m for Daily Slalom. Aim between each pair of matching flags. The initial translucent skier sets a reference pace. Finishing all eight gates saves your fastest valid run in this browser. The next run compares each split with that replay. The seed changes at UTC midnight on the next load.
+- Choose the right fork for the terrain park. The two lips launch automatically. Centre the skis over the rail to lock on. A clean landing adds speed.
+- Hike higher climbs 18 m in nine seconds. Skip climb takes you directly to the upper start. The clock begins when you ski. The narrow 200 m line joins the normal course at the 136 m mark.
+- Press R or tap the restart arrow to return to the summit. M toggles the procedural soundscape. Audio starts on the first key or pointer gesture.
 
-Pick a run from the opening trail map to go straight to the snow. Steer with the left and right arrows and brake with the down arrow. On mobile, drag to turn or use the on-screen pads.
+## Rebuild the artwork
 
-- **Groomed** lets you set a time and race your own ghost.
-- **Terrain Park** drops you just above the arch. Release the steering near the centre line to follow the features. Tap Spin or press Space once for a 360°, twice for a 720° on a bigger jump. Tap Grab or press G to grab a ski. Ride the funbox and rails to build a chain.
-- **Slalom** sets 16 gates on a new course each day.
-- **The gate** leads to the birch trees after you collect five stamps at the hut.
+The checked-in glTF binaries contain the skier joints, forest, volcanic rock, race course, park and base buildings. Cross sections and vertex colours are generated in Blender. With Blender 4.0 and NumPy available to its Python interpreter, run the following from the project root.
 
-Choose **Sky and snow** for bluebird, storm or aurora. Times, stamps, glasses and settings stay in your browser.
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/generate_glb_assets.py
+```
 
-## Tests
+For a distribution build of Blender using system Python 3.12 without NumPy, install NumPy into an isolated directory and pass it to Blender.
 
-Run `npm ci` and `npx playwright install chromium` once. Use `npm test` for simulation tests and `npm run test:browser` for the desktop and mobile checks. The browser suite starts a local static server with Python 3 and writes screenshots to the ignored test output directory.
+```sh
+python3 -m pip install --target /tmp/powder-python numpy==1.26.4
+PYTHONPATH=/tmp/powder-python blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python tools/generate_glb_assets.py
+```
+
+The exporter writes uncompressed GLBs. No Draco library is required.
+
+## Verify
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+npm run test:browser
+```
+
+The browser suite drives real-time runs on desktop and mobile, with Chromium's speaker output muted. Set `POWDER_SHOTS` to a temporary directory to capture the WebGL scenes. The tests check wall time, slalom replay, controls, scoring, model requests, overflow, audio modulation, audio output samples and browser diagnostics.
+
+For live inspection, `window.__POWDER_DEBUG__` exposes the run, course seed, gates, ghost, loaded model names, trail and particle counts. Its `audio` property reads current gain and filter parameters, an analyser peak and effect counters.
