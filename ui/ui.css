@@ -156,6 +156,32 @@
   .daypass .lanyard { left: calc((100% - 9.5rem) / 2); bottom: calc(100% - 1.95rem); }
 }
 
+/* The pocket map: beside the ticket on a wide screen, under it on a phone. */
+.map-card { flex: none; width: min(26.5rem, 100%); margin-top: 1.25rem; padding: 1rem 1.25rem 0.75rem; display: grid; gap: 0.75rem; background: var(--powder-white); border-radius: var(--r-paper); filter: drop-shadow(0 2px 2px rgb(11 16 23 / 0.22)) drop-shadow(0 22px 34px rgb(11 16 23 / 0.34)); }
+.map-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.map-top h2 { font-size: 1.5rem; }
+.map-top .linkish { gap: 0.4rem; }
+.map-runs { display: grid; grid-template-columns: 1.25fr 0.8fr 1fr 1.1fr; border: 1.5px solid var(--obsidian-peak); border-radius: var(--r-sign); }
+.map-runs label { position: relative; display: grid; }
+.map-runs label + label { border-left: 1.5px solid var(--obsidian-peak); }
+.map-runs input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.map-runs span { display: grid; place-items: center; min-height: var(--target); padding: 0 0.25rem; font-weight: 600; font-size: min(var(--step-label), 4.2cqi); white-space: nowrap; }
+.map-runs :checked + span { background: var(--obsidian-peak); color: var(--powder-white); }
+.map-runs :focus-visible + span { outline: 3px solid var(--glacier-bluebird); outline-offset: 2px; }
+.map-note { font-size: var(--step-label); line-height: 1.4; min-height: 2.8em; }
+.map-record { margin-top: 0.25rem; font-size: var(--step-fine); color: var(--alpine-slate); }
+.map-picture { border-top: 1px solid var(--frost-line); padding-top: 0.75rem; }
+.map-picture svg { display: block; width: 100%; height: auto; border-radius: var(--r-paper); }
+.map-picture text { fill: var(--powder-white); text-anchor: middle; font: 700 19px var(--display); text-transform: uppercase; letter-spacing: 1px; }
+.map-trails use { stroke: var(--alpine-slate); stroke-width: 5; stroke-dasharray: 3 10; }
+.map-trails .is-on { stroke: var(--glacier-bluebird); stroke-width: 10; stroke-dasharray: none; }
+.map-picture label { display: flex; justify-content: space-between; margin-top: 0.5rem; font-weight: 600; font-size: var(--step-label); }
+.map-stop { color: var(--alpine-slate); }
+.map-picture input { display: block; width: 100%; height: var(--target); margin: 0; accent-color: var(--hokkaido-night); cursor: ew-resize; touch-action: pan-y; }
+@media (min-width: 72rem) and (min-height: 44rem) {
+  .map-card { position: absolute; top: calc(var(--top) + 4.25rem); right: clamp(var(--right), 9vw, 11rem); margin: 0; width: min(28rem, 58vh); }
+}
+
 /* ---------- 7.4 the ticket on your jacket ---------- */
 .pass { position: absolute; left: var(--left); top: 0; width: 13.75rem; padding-top: 2.75rem; filter: drop-shadow(0 1px 1px rgb(11 16 23 / 0.3)) drop-shadow(0 8px 14px rgb(11 16 23 / 0.28)); }
 .pass .lanyard { bottom: auto; top: 0; height: 4rem; }

@@ -186,6 +186,15 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       beginRun(state.run);
     },
     start() { if (state.phase === "title") goBase(2.8); },
+    // Straight to the snow from the map on the title. The gate still goes by way of the summit and its sign.
+    drop({ run }) {
+      if (state.phase !== "title" || (run !== "slalom" && !RUNS[run])) return;
+      day = save.data.rides > 0 ? (save.data.rides - 1) % 5 : 1;
+      if (run === "gate") { arriveTop(); return; }
+      const down = run === "slalom" ? "groomed" : run;
+      light(RIDE_HOUR[day] || 3.3);
+      beginRun(down, RUNS[down].start, run === "slalom" ? slalom() : null);
+    },
     place({ place: p }) {
       if (state.phase !== "base" || !VIEWS[p]) return;
       if (placeTimer) never(placeTimer);

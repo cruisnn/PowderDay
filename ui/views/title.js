@@ -3,6 +3,7 @@
 import { h, draw, ja, seeded } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
 import { lanyard } from "../parts/things.js";
+import { trailMap } from "./map.js";
 
 function barcode() {
   const r = seeded("day-ticket");
@@ -23,6 +24,8 @@ export function titleView(ctx, { phase }) {
   const start = h("button.stub.stub--go", { type: "button", onclick: () => game.act("start") }, h("span.stub-word.lop-sign", null, "Start"), symbol("right"));
   const stub = h("div.daypass-stub", null, wait);
 
+  const map = trailMap(ctx);
+  off.push(map.destroy);
   const el = h("section", { "aria-label": "Powder Day" },
     h("div.daypass", null,
       lanyard(),
@@ -37,6 +40,7 @@ export function titleView(ctx, { phase }) {
           h("span.code-faint", null, barcode()), h("span.code-ink", null, printed),
           rides || done ? h("p.daypass-been", null, h("span", null, "Rides ", h("b.lop-num", null, rides)), h("span", null, "Stamps ", h("b.lop-num", null, save.stampCount() + " of 5"))) : null)),
       stub),
+    map.el,
     h("button.tab.tab--settings", { type: "button", onclick: () => ctx.open("settings") }, symbol("dial"), h("span", null, "Settings")));
 
   const ink = el.querySelector(".code-ink");
@@ -50,6 +54,7 @@ export function titleView(ctx, { phase }) {
     paint(1);
     stub.replaceChildren(start);
     el.classList.add("is-ready");
+    map.ready();
     if (move) ctx.say("Ready when you are.");
   };
   if (phase === "title") go(false);
