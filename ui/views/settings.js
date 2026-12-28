@@ -21,7 +21,7 @@ export function settingsPanel(ctx, { paused } = {}) {
   const plain = () => { ask.replaceChildren(h("button.lop-link.linkish", { type: "button", onclick: sure }, "Reset my progress")); };
   const sure = () => {
     const no = h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => { plain(); ask.querySelector("button").focus(); } }, "Keep it");
-    ask.replaceChildren(h("p.reset-ask", { id: "reset-ask" }, "This clears your stamps, your glasses and your best times from this browser. There's no way back."),
+    ask.replaceChildren(h("p.reset-ask", { id: "reset-ask" }, "This clears your stamps, your glasses and your race records from this browser. There's no way back."),
       h("div.reset-go", { role: "group", "aria-labelledby": "reset-ask" }, no,
         h("button.lop-btn.lop-btn--dark", { type: "button", onclick: () => { save.reset(); game.act("quality", { level: save.setting("quality") }); ask.replaceChildren(h("p.reset-ask", { tabindex: "-1" }, "All cleared. Fresh snow.")); ask.firstChild.focus(); ctx.say("All cleared."); } }, "Clear it all")));
     no.focus();
@@ -34,6 +34,7 @@ export function settingsPanel(ctx, { paused } = {}) {
     h("header.backside-top", null, firstHeading("h2", "lop-title", paused ? "Paused" : "Settings"), paused ? null : closeButton(() => view.close())),
     paused ? h("button.lop-btn.backside-resume", { type: "button", onclick: resume }, symbol("play"), "Resume") : null,
     punch("Motion", [["auto", "Auto"], ["reduced", "Calm"], ["full", "Full"]], save.setting("motion"), (v) => save.setting("motion", v), "Auto follows your device. Calm swaps movement for a fade."),
+    punch("Personal ghost", [["ride", "Skier"], ["splits", "Gap"], ["off", "Off"]], save.setting("ghost") || "ride", v => save.setting("ghost", v), "Race your fastest recorded line or just show the time gap. Off stops recording. Changes apply from the next run."),
     punch("Picture quality", [["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], save.setting("quality"), (v) => { save.setting("quality", v); game.act("quality", { level: v }); }, "Lite is kinder to older devices."),
     h("div.backside-end", null,
       canLeave ? h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => game.act("home") }, "Back to the village") : null, ask));

@@ -58,6 +58,7 @@ export function createSave(storage) {
       return { first, faster };
     },
 
+    keepPace(run, tape) { data.paces = { ...data.paces, [run]: tape }; write("paces"); },
     saw: (key) => !!data.seen[key],
     see(key) { if (!data.seen[key]) { data.seen[key] = 1; write("seen"); } },
 

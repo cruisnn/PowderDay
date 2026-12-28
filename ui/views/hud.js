@@ -28,10 +28,17 @@ export function hudView(ctx, { phase }) {
   const el = h("section", { "aria-label": lift ? "On the chairlift" : "Skiing, " + what.name },
     h("h1.lop-sr", { tabindex: "-1", "data-start": true }, lift ? "On the chairlift" : "Skiing: " + what.name), ticket, pause);
 
+  const pace = h("p.pace-gap.lop-num", { hidden: true });
+  if (!lift) ticket.querySelector(".pass-paper").append(pace);
   let lastX = -1;
   const paint = () => {
     if (lift) { setBig(num(s.alt)); setB(num(s.speed)); }
     else { setBig(num(s.speed)); setA(num(s.alt)); setB(num(s.drop)); }
+    if (!lift) {
+      pace.hidden = !Number.isFinite(s.gap);
+      if (!pace.hidden) pace.textContent = Math.abs(s.gap) < 0.05 ? "Level with ghost" :
+        Math.abs(s.gap).toFixed(1) + " s " + (s.gap < 0 ? "ahead" : "behind");
+    }
     const x = Math.round((s.progress || 0) * 1000) / 10;
     if (x !== lastX) { lastX = x; mark.parentNode.style.transform = `translateX(${x}%)`; }
   };

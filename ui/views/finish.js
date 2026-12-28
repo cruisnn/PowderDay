@@ -29,7 +29,17 @@ export function finishView(ctx, { result }) {
         h("dl.stubend-more", null, cell("Top speed", num(r.top), "km/h"), cell("Vertical drop", num(r.drop), "m"), r.jumps ? cell("Jumps", num(r.jumps)) : null),
         h("div.stubend-go", null, again, home)),
       slip));
-    ctx.say(`Finished. ${run.name}, ${clockWords(r.time)}. Top speed ${num(r.top)} kilometres an hour. Vertical drop ${num(r.drop)} metres.` + (mark ? " " + mark[1] + "." : ""));
+    let paceNote = "";
+    if (r.pace && (r.run !== "gate" || (save.gateUnlocked() && game.state.gate === "open"))) {
+      const { best, delta } = r.pace;
+      const gap = delta === null ? "First ghost saved" : Math.abs(delta) < 0.05 ? "Level with ghost" :
+        Math.abs(delta).toFixed(1) + " s " + (delta < 0 ? "ahead of ghost" : "behind ghost");
+      const go = el.querySelector(".stubend-go");
+      paceNote = " " + gap + ".";
+      go.before(h("p.stubend-mark.lop-num", null, gap));
+      go.prepend(h("button.lop-btn.lop-btn--dark", { type: "button", onclick: () => game.act("rematch") }, "Race ghost · " + clock(best)));
+    }
+    ctx.say(`Finished. ${run.name}, ${clockWords(r.time)}. Top speed ${num(r.top)} kilometres an hour. Vertical drop ${num(r.drop)} metres.` + (mark ? " " + mark[1] + "." : "") + paceNote);
   };
   let want = false;
   const focus = () => { want = true; const t = el.querySelector("[data-start]"); if (t) t.focus({ preventScroll: true }); };

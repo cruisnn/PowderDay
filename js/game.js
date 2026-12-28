@@ -8,6 +8,8 @@ import { slalom, scoreSlalom } from "./slalom.js";
 import { createBus } from "./bus.js";
 import { createSkier } from "./ski.js";
 
+import { paceRun } from "./pace.js";
+
 const BASE_ALT = 596;          // metres above the sea at the foot of the lift
 const RIDE = 40;               // seconds on the chair
 // The ride is three looks at the mountain, not every metre of it: from second, to second, from u, to u, looking back.
@@ -37,6 +39,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
 
   const ski = createSkier({ groundAt: world.groundAt, emit: (type, data) => { if (state.phase === "run") bus.emit(type, data); } });
   const k = ski.k;
+  const pace = paceRun({ bus, save, state, S, k });
   world.ready.then(() => {
     const forest = world.part("forest");
     ski.obstacles([...(forest && forest.trunks || []), ...PROPS.filter((p) => p.solid).map((p) => ({ x: p.x, z: p.z, r: p.r, kind: "fence" }))]);
@@ -173,6 +176,12 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   // ---------- what the interface may ask for ----------
   let actSteer = 0, actBrake = false, dragSteer = 0, drag = null, keys = {}, steer = 0;
   const acts = {
+    rematch() {
+      if (state.phase !== "finish" || S.slalom || !save.data.paces?.[state.run]) return;
+      if (state.run === "gate" && (!save.gateUnlocked() || day === LAST)) return;
+      hour = RIDE_HOUR[day] || 3.3; light(hour);
+      beginRun(state.run);
+    },
     start() { if (state.phase === "title") goBase(2.8); },
     place({ place: p }) {
       if (state.phase !== "base" || !VIEWS[p]) return;
@@ -242,6 +251,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       const want = state.phase === "run" ? clamp((keys.l ? 1 : 0) - (keys.r ? 1 : 0) + actSteer + dragSteer, -1, 1) : 0;
       steer += (want - steer) * Math.min(1, dt * (Math.abs(want) > Math.abs(steer) ? 7 : 10));
       ski.step(dt, steer, state.phase === "run" && (actBrake || !!keys.d));
+      if (state.phase === "run") pace.step();
       const sk = S.skier;
       sk.x = k.x; sk.y = k.y; sk.z = k.z; sk.a = k.a; sk.lean = k.lean; sk.v = k.v; sk.air = k.air; sk.high = k.high; sk.stun = k.stun; sk.slide = k.slide;
       sk.pitch = k.air ? Math.atan2(-k.vy, Math.max(4, k.vh)) * 0.5 : Math.atan(-k.slope);
@@ -312,6 +322,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       hour = hourWant;
     },
     end() {
+      pace.end();
       removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("blur", blur);
       if (canvas) { canvas.removeEventListener("pointerdown", pd); removeEventListener("pointermove", pm); removeEventListener("pointerup", pu); removeEventListener("pointercancel", pu); }
     }

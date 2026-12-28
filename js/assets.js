@@ -7,6 +7,7 @@ import { clamp, lerp, smooth, LIFT } from "./land.js";
 import { hook, MAX_LAMPS } from "./atmos.js";
 import { LIFT_DIR, LIFT_SIDE, LIFT_YAW, LINE_OFF, CHAIR_GAP, PROPS, ROPE, POLES, from } from "./places.js";
 import { GATE } from "./course.js";
+import { ghostRider } from "./ghost.js";
 import { fx } from "./fx.js";
 import { TOKENS, SIGNS_JA, BEYOND_THE_ROPES, TAGLINE } from "../shared/content.js";
 import { HONEST } from "../shared/safety.js";
@@ -191,6 +192,7 @@ export function skier(ctx) {
   group.rotation.order = "YXZ";
   ctx.scene.add(group);
   let mixer = null, carve = null, stand = null, lean = 0, tall = 1, roll = 0;
+  let makeGhost, showGhost;
   const air = fx(ctx);   // the powder they throw, and the weather around them
   const part = {
     name: "skier", stats: null,
@@ -199,6 +201,7 @@ export function skier(ctx) {
       body.traverse((o) => { o.frustumCulled = false; });
       body.scale.setScalar(1.15);
       group.add(body);
+      makeGhost = () => ghostRider(ctx.scene, body, THREE.AnimationClip.findByName(gltf.animations, "carve"));
       mixer = new THREE.AnimationMixer(body);
       carve = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, "carve"));
       stand = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, "stand"));
@@ -208,6 +211,8 @@ export function skier(ctx) {
     }),
     update(S, E, camera, time, dt) {
       const k = S.skier;
+      if (S.ghost && makeGhost && !showGhost) showGhost = makeGhost();
+      if (showGhost) showGhost(S.ghost, k);
       air.update(S, E, camera, time, dt);
       if (part.stats) part.stats.spray = air.stats.spray;
       if (!k || !k.show || !mixer) { group.visible = false; return; }

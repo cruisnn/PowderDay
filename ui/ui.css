@@ -163,6 +163,7 @@
 .pass .lanyard-clip { width: 2rem; height: 2.9rem; }
 .pass-paper { position: relative; background: var(--powder-white); border-radius: var(--r-paper); padding: 1.75rem 0.875rem 0.8125rem; -webkit-mask: radial-gradient(ellipse 0.8rem 0.3rem at 50% 0.95rem, #0000 96%, #000); mask: radial-gradient(ellipse 0.8rem 0.3rem at 50% 0.95rem, #0000 96%, #000); }
 .pass .hole { display: none; }
+.pace-gap { margin-top: .75rem; padding: .375rem .25rem; background: var(--hokkaido-night); color: var(--spray-cyan); font-size: var(--step-fine); text-align: center; }
 .pass-run { display: flex; align-items: center; gap: 0.45rem; font-size: 1.25rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--obsidian-peak); }
 .pass-big { display: flex; align-items: baseline; gap: 0.4rem; margin-top: 0.4rem; line-height: 1; }
 .pass-big b { font-size: 3.375rem; font-weight: 700; letter-spacing: -0.03em; }
