@@ -1,6 +1,7 @@
 // 7.7 The finish. What is left of your ticket, lying on the snow.
 import { h, num, clock, clockWords, ja } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
+import { raceResult } from "./slalom.js";
 import { torn, inkStamp } from "../parts/things.js";
 
 export function finishView(ctx, { result }) {
@@ -10,6 +11,7 @@ export function finishView(ctx, { result }) {
   const home = h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => game.act("home") }, "Back to the village");
 
   const paint = (r) => {
+    if (r.slalom) { el.replaceChildren(raceResult(ctx, r.slalom, again, home)); return; }
     const run = runs(content)[r.run] || runs(content).groomed, mine = save.data.runs[r.run];
     const mark = r.first ? ["First|run", "First time down"] : r.faster ? ["New|best", "Faster than last time"] : null;
     const cell = (label, value, unit) => h("div", null, h("dt", null, label), h("dd.lop-num", null, value, unit ? h("i", null, " " + unit) : null));

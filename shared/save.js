@@ -48,6 +48,7 @@ export function createSave(storage) {
     stampCount: () => STAMP_IDS.filter((id) => data.stamps[id]).length,
     gateUnlocked: () => STAMP_IDS.every((id) => data.stamps[id]),
 
+    recordSlalom(best) { data.slalom = best; write("slalom"); },
     ride() { data.rides++; write("rides"); },
     recordRun(run, { time, top }) {
       const r = data.runs[run] || { count: 0, best: 0, top: 0 };

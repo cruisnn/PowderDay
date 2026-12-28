@@ -1,6 +1,7 @@
 // 7.6 The top of the mountain. Three enamel signs on one birch post.
 import { h, ja, num } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
+import { raceSign } from "./slalom.js";
 import { stampSlots } from "../parts/things.js";
 import { sign, post, arrowKeys } from "../parts/signs.js";
 
@@ -35,6 +36,7 @@ export function summitView(ctx, { from }) {
     post("summit", "Three ways down", head, [
       sign({ id: "groomed", name: R.groomed.name, word: R.groomed.ja, sub: best("groomed"), sym: "groomed", dir: "left", onclick: pick("groomed") }),
       sign({ id: "park", name: R.park.name, word: R.park.ja, sub: best("park"), sym: "park", dir: "right", onclick: pick("park") }),
+      raceSign(ctx),
       hung
     ]),
     h("div.corner", null,

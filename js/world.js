@@ -6,6 +6,7 @@ import { G, createAtmos } from "./atmos.js";
 import { groundAt, groundNormal, buildTerrain, bakeHorizon } from "./terrain.js";
 import { createFar } from "./far.js";
 import { createSnow } from "./snow.js";
+import { slalomFlags } from "./slalom.js";
 import { createPost } from "./post.js";
 
 const on = (x, z, h = 0) => groundAt(x, z) + h;
@@ -25,7 +26,7 @@ export function createWorld(canvas, opts = {}) {
   scene.add(terrain.group, far.group);
 
   // things that join the scene as they arrive: each may have update(S, E, camera, time, dt) and resize(w, h)
-  const parts = [far];
+  const parts = [far, slalomFlags({ THREE, scene, groundAt })];
   const loading = [];
   const ctx = { THREE, scene, camera, renderer, atmos, snow, post, far, lite, on, groundAt, groundNormal };
   let done = 0;

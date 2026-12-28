@@ -4,6 +4,7 @@
 import { clamp, lerp, smooth, LIFT } from "./land.js";
 import { RUNS, FINISH_Z } from "./course.js";
 import { VIEWS, PROPS, LIFT_SIDE, LINE_OFF } from "./places.js";
+import { slalom, scoreSlalom } from "./slalom.js";
 import { createBus } from "./bus.js";
 import { createSkier } from "./ski.js";
 
@@ -148,7 +149,9 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     const s = RUNS.groomed.start, sk = S.skier;
     Object.assign(sk, { show: true, x: s.x, y: g(s.x, s.z), z: s.z, a: s.a, pitch: 0, lean: 0, v: 0, air: false, high: 0, stun: 0, slide: false });
   }
-  function beginRun(run, at) {
+  function beginRun(run, at, race = null) {
+    steer = 0;
+    S.slalom = race;
     state.run = run;
     Object.assign(state, { progress: 0, time: 0, drop: 0, speed: 0 });
     ski.begin(run, at);
@@ -159,7 +162,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   }
   function finishRun() {
     const time = Math.round(k.t * 10) / 10, top = Math.round(k.top * 3.6);
-    const best = save.recordRun(state.run, { time, top });
+    const best = S.slalom ? { slalom: scoreSlalom(S.slalom, time, save) } : save.recordRun(state.run, { time, top });
     const out = { run: state.run, time, top, drop: Math.round(k.y0 - k.y), jumps: k.jumps, ...best };
     state.speed = Math.round(k.v * 3.6);
     to("finish");
@@ -180,6 +183,9 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     },
     ride() { if (state.phase === "base" || state.phase === "finish") beginLift(); },
     skip() { if (state.phase === "lift" && state.canSkip) arriveTop(); },
+    slalom() {
+      if (state.phase === "top" || (state.phase === "finish" && S.slalom)) beginRun("groomed", null, slalom());
+    },
     choose({ run }) { if (state.phase !== "top" || !RUNS[run] || (run === "gate" && state.gate !== "open")) return; beginRun(run); },
     gate() { if (state.phase !== "top") return; to("gate"); shift(() => { rest = stand("gate"); }, 1.4); },
     leaveGate() { if (state.phase !== "gate") return; to("top"); shift(() => { rest = stand("top"); }, 1.4); },
@@ -241,6 +247,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       sk.pitch = k.air ? Math.atan2(-k.vy, Math.max(4, k.vh)) * 0.5 : Math.atan(-k.slope);
       if (dt > 0) world.snow.line.put(k.z, k.x, Math.tan(clamp(k.a, -1.3, 1.3)), -k.lean, k.air ? 0 : 1);
       if (state.phase === "run") {
+        S.slalom?.advance(k);
         const z0 = RUNS[k.run].start.z;
         state.speed = Math.round(k.v * 3.6); state.alt = Math.round(k.y + BASE_ALT); state.drop = Math.round(k.y0 - k.y);
         state.time = k.t; state.progress = clamp((k.z - z0) / (FINISH_Z - z0), 0, 1); state.air = k.air && k.high > 0.4;

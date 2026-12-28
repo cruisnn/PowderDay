@@ -2,11 +2,12 @@
 // over bright snow. Ten times a second it changes text and moves one marker, and nothing else.
 import { h, liveText, num, ja } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
+import { raceTicket } from "./slalom.js";
 import { lanyard } from "../parts/things.js";
 
 export function hudView(ctx, { phase }) {
   const { game, content, save } = ctx, s = game.state, off = [], lift = phase === "lift";
-  const what = lift ? { name: "Chairlift", ja: content.SIGNS_JA.lift, sym: "chair" } : runs(content)[s.run] || runs(content).groomed;
+  const what = lift ? { name: "Chairlift", ja: content.SIGNS_JA.lift, sym: "chair" } : game.S.slalom ? { name: "Slalom", sym: "groomed" } : runs(content)[s.run] || runs(content).groomed;
 
   const big = h("b.lop-num"), a = h("b.lop-num"), b = h("b.lop-num");
   const setBig = liveText(big), setA = liveText(a), setB = liveText(b);
@@ -49,6 +50,7 @@ export function hudView(ctx, { phase }) {
     off.push(game.on("hud", () => { if (skip.hidden === s.canSkip) skip.hidden = !s.canSkip; }));
   } else {
     // ---------- run ----------
+    if (game.S.slalom) raceTicket(ctx, ticket.querySelector(".pass-paper"), off);
     const note = h("p.shout", { "aria-hidden": "true" });
     let noteTimer = 0;
     const shout = (text) => { note.textContent = text; note.classList.add("is-up"); clearTimeout(noteTimer); noteTimer = setTimeout(() => note.classList.remove("is-up"), 1500); };
