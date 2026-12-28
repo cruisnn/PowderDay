@@ -35,7 +35,7 @@ export function summitView(ctx, { from }) {
     h("h1.lop-sr", { tabindex: "-1", "data-start": true }, "The top of the mountain. Three ways down."),
     post("summit", "Three ways down", head, [
       sign({ id: "groomed", name: R.groomed.name, word: R.groomed.ja, sub: best("groomed"), sym: "groomed", dir: "left", onclick: pick("groomed") }),
-      sign({ id: "park", name: R.park.name, word: R.park.ja, sub: best("park"), sym: "park", dir: "right", onclick: pick("park") }),
+      sign({ id: "park", name: "Terrain Park", word: R.park.ja, sub: best("park"), sym: "park", dir: "right", onclick: pick("park") }),
       raceSign(ctx),
       hung
     ]),

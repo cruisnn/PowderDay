@@ -2,7 +2,7 @@
 // Facing downhill (+z), +x is the rider's left. steer runs from -1 to 1, and 1 turns towards +x.
 import { parkLine } from "./freestyle.js";
 import { clamp, lerp } from "./land.js";
-import { RUNS, FINISH_Z, featureHeight, bounds, groomed } from "./course.js";
+import { RUNS, GATE, FINISH_Z, FEATURES, featureHeight, bounds, groomed } from "./course.js";
 
 const GRAV = 9.81;
 const BODY = 0.45;        // metres from the middle of the skier to where they touch a tree
@@ -11,7 +11,7 @@ const SKI = 0.85;         // half a ski: the snow is read over the length of the
 const CELL = 8;
 const _f = { slide: 0 }, _w = { over: 0, back: 0 };
 
-export function createSkier({ groundAt, emit = () => {} }) {
+export function createSkier({ groundAt, emit = () => {}, guidePark = false }) {
   // a: heading, v: speed along the snow, vh and vy: speed across the ground and upward while in the air
   const k = {
     run: "groomed", x: 0, y: 0, z: 0, a: 0, v: 0, vh: 0, vy: 0, lean: 0, slope: 0, deep: 0,
@@ -108,7 +108,12 @@ export function createSkier({ groundAt, emit = () => {} }) {
       }
     } else {
       const hill = lead(k.z);
-      const want = clamp(hill + steer * SWING, -1.35, 1.35);
+      // A gentle fall line between features when the rider lets go. Steering always takes priority.
+      const feature = k.park && k.z < 505 && FEATURES.find(f => f.z1 >= k.z);
+      const guide = guidePark && feature && Math.abs(steer) < 0.01 && Math.abs(k.x - feature.x) < 5.5;
+      // The summit chute lines the skis up between the two rope ends before steering opens up.
+      const chute = k.run === "gate" && k.z < GATE.z + 1.8;
+      const want = chute ? GATE.a : guide ? clamp((feature.x - k.x) * 0.085, -0.23, 0.23) : clamp(hill + steer * SWING, -1.35, 1.35);
       const rate = k.slide ? 0 : clamp((want - k.a) * 3.4, -2.3, 2.3);
       k.a += rate * dt;
       k.lean += (clamp(rate / 2.3 * 0.8 + (k.a - hill) / SWING * 0.42, -1, 1) - k.lean) * Math.min(1, dt * 9);
@@ -126,7 +131,11 @@ export function createSkier({ groundAt, emit = () => {} }) {
 
       const vh = k.v * inv, nx = k.x + sx * vh * dt, nz = k.z + sz * vh * dt, hn = H(nx, nz, sx, sz);
       const follow = (hn - k.y) / dt;                           // how fast you would have to drop to stay on the snow
-      if (follow < k.vy - GRAV * dt - Math.max(0.3, k.v * 0.03) && k.v > 5) {
+      // Ride the steel through its crest. A convex approach must not launch over the rail.
+      const onRamp = feature && feature.kind !== "kicker" && nz >= feature.z0 && nz < feature.z1 &&
+        Math.abs(nx - feature.x) < feature.width / 2 + 0.23;
+      if (onRamp && nz >= feature.z + feature.from) k.a = 0;
+      if (!onRamp && follow < k.vy - GRAV * dt - Math.max(0.3, k.v * 0.03) && k.v > 5) {
         // the snow falls away faster than you can: you are in the air
         k.air = true; k.airT = 0; k.vh = vh; k.slide = false;
         k.y += k.vy * dt - 0.5 * GRAV * dt * dt; k.vy -= GRAV * dt;

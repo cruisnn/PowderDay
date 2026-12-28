@@ -7,14 +7,20 @@ export function parkTicket(ctx, el, ticket, off, shout) {
   const setPoints = liveText(points), setAim = liveText(aim);
   const spin = h("button.tab.spin", { type: "button", onclick: call }, h("b"), h("span"));
   const label = liveText(spin.firstChild), help = liveText(spin.lastChild);
-  el.append(spin);
+  const grab = h("button.tab.grab", { type: "button", onclick: hold }, ctx.root.dataset.touch === "yes" ? "Grab" : "Grab · G");
+  el.append(spin, grab);
+  function hold() {
+    game.act("grab");
+    paint();
+  }
 
   function paint() {
     const f = line.target;
     setPoints(num(line.points) + " pts" + (line.chain > 1 ? " · ×" + Math.min(3, line.chain) : ""));
-    spin.hidden = !f;
+    spin.hidden = grab.hidden = !f;
+    grab.setAttribute("aria-pressed", line.grab);
     if (!f) {
-      setAim(k.z < 500 ? "Last box ahead" : "Park complete");
+      setAim(k.z < 500 ? "Last rail ahead" : "Park complete");
       status.hidden = k.z > 550;
       return;
     }
@@ -35,10 +41,10 @@ export function parkTicket(ctx, el, ticket, off, shout) {
     ctx.say(line.call ? line.call * 360 + " degrees set for the next kicker." : "Spin cancelled.");
   }
   function key(e) {
-    if (e.code !== "Space" || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey ||
-        e.target.closest?.("button, input, textarea, select, dialog") || game.state.paused || !line.target) return;
+    if (!["KeyG", "Space"].includes(e.code) || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey ||
+        e.target.closest?.("input, textarea, select, dialog") || (e.code === "Space" && e.target.closest?.("button")) || game.state.paused || !line.target) return;
     e.preventDefault();
-    call();
+    if (e.code === "KeyG") hold(); else call();
   }
   addEventListener("keydown", key);
   off.push(() => removeEventListener("keydown", key));

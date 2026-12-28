@@ -5,7 +5,7 @@ import { clamp, lerp } from "./land.js";
 
 const SEGMENTS = 512;
 const start = run => RUNS[run].start.z;
-const position = (run, z) => clamp((z - start(run)) / (FINISH_Z - start(run)), 0, 1) * SEGMENTS;
+const position = (origin, z) => clamp((z - origin) / (FINISH_Z - origin), 0, 1) * SEGMENTS;
 const fields = ["t", "x", "y", "a", "lean", "pitch"];
 const scales = [1000, 100, 100, 1000, 1000, 1000];
 
@@ -13,7 +13,7 @@ export function recorder(run, k) {
   const tape = [];
   let prev = null, prevAt = 0;
   function add(p) {
-    const at = position(run, p.z);
+    const at = position(start(run), p.z);
     if (at < prevAt) return;
     const pitch = p.air ? Math.atan2(-p.vy, Math.max(4, p.vh)) * 0.5 : Math.atan(-p.slope);
     const sample = [p.t, p.x, p.y, p.a, p.lean, pitch];
@@ -35,11 +35,17 @@ export function validTape(tape) {
 
 export function playback(run, tape) {
   const skier = {};
-  const time = i => tape[i][0] / 1000;
+  // Older park ghosts include the traverse from the summit. Start their clock at the new drop.
+  const traverse = 74;
+  const legacy = run === "park" && tape[0][1] === Math.round(RUNS.park.centre(traverse) * scales[1]);
+  const origin = legacy ? traverse : start(run);
+  const first = position(origin, start(run)), lower = Math.floor(first);
+  const offset = lerp(tape[lower][0], tape[lower + 1][0], first - lower);
+  const time = i => (tape[i][0] - offset) / 1000;
   return {
     best: time(SEGMENTS),
     at(z) {
-      const u = position(run, z), lo = Math.min(SEGMENTS - 1, Math.floor(u));
+      const u = position(origin, z), lo = Math.min(SEGMENTS - 1, Math.floor(u));
       return lerp(time(lo), time(lo + 1), u - lo);
     },
     frame(t) {
@@ -51,7 +57,7 @@ export function playback(run, tape) {
       }
       const u = (t - time(lo)) / (time(hi) - time(lo));
       for (let i = 1; i < fields.length; i++) skier[fields[i]] = lerp(tape[lo][i], tape[hi][i], u) / scales[i];
-      skier.z = lerp(start(run), FINISH_Z, (lo + u) / SEGMENTS);
+      skier.z = lerp(origin, FINISH_Z, (lo + u) / SEGMENTS);
       return skier;
     }
   };

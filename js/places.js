@@ -50,11 +50,10 @@ for (let z = 140; z <= 1330; z += 38) {
   else if (z >= 180 && z < 610) put("piste_pole", RUNS.park.centre(z) - RUNS.park.half(z) - 2.2, z, 0, { zone: "piste", sink: 0 });
 }
 
-// --- the park: steel on the boxes and the rail, flags at the way in and at every lip ---
+// --- park flags at the way in and at every lip ---
 for (const s of [-1, 1]) put("park_flag", RUNS.park.centre(176) + s * (RUNS.park.half(176) - 1.5), 176, 0, { zone: "park", sink: 0 });
 for (const f of FEATURES) {
   if (f.kind === "kicker") for (const s of [-1, 1]) put("park_flag", f.x + s * (f.W / 2 + 1.1), f.z - 0.4, 0, { zone: "park", sink: 0 });
-  else put(f.kind === "box" ? "park_box" : "park_rail", f.x, f.z, 0, { zone: "park", sink: 0, tilt: true });
 }
 
 // --- the finish ---
@@ -66,7 +65,7 @@ export const LODGE = put("lodge", -14, 1470, -0.32, { r: 11, sink: 0.5, key: "lo
 const onLodge = (model, lx, lz, o) => { const p = from(LODGE, lx, lz); return put(model, p.x, p.z, LODGE.yaw, o); };
 onLodge("vending", 6.4, 5.6, { key: "vending" });
 onLodge("ski_cluster_A", -6.0, 6.2);
-onLodge("ski_cluster_B", 1.2, 5.9);
+onLodge("ski_cluster_B", 4.8, 6.2);
 export const HATCH = put("hatch", -64, 1492, 0.72, { r: 4.5, sink: 0.3, key: "hatch" });
 export const CABIN = put("cabin_A", -88, 1470, 0.5, { r: 6.5, sink: 0.4, key: "cabin" });
 put("cabin_B", 22, 1492, -0.75, { r: 6, sink: 0.4 });
@@ -183,11 +182,8 @@ export function packed(x, z) {
 // pos: x, metres above the snow, z. look: a point in the world (its height is metres above the snow there too).
 export const VIEWS = {
   title: { pos: [-6, 33, 1402], look: [-150, 150, 2700], fov: 50 },
-  plaza: { pos: [-30, 1.9, 1532], look: [-50, 12, 1440], fov: 58 },
-  lodge: { pos: [from(LODGE, -1.2, 13).x, 1.7, from(LODGE, -1.2, 13).z], look: [from(LODGE, -2.4, 4.5).x, 2.6, from(LODGE, -2.4, 4.5).z], fov: 50 },
-  shelf: { pos: [from(LODGE, 3.8, 9.2).x, 1.6, from(LODGE, 3.8, 9.2).z], look: [from(LODGE, 3.6, 4.5).x, 1.8, from(LODGE, 3.6, 4.5).z], fov: 46 },
+  plaza: { pos: [from(LODGE, 0, 23.6).x, 2.52, from(LODGE, 0, 23.6).z], look: [LODGE.x, 2.4, LODGE.z], fov: 57 },
   story: { pos: [from(CABIN, 1.6, 11.5).x, 1.7, from(CABIN, 1.6, 11.5).z], look: [CABIN.x, 2.3, CABIN.z], fov: 50 },
-  chair: { pos: [-104, 1.9, 1433], look: [-116.5, 4.2, 1410], fov: 56 },
   top: { pos: [18.3, 2.2, 50], look: [-160, 250, 1300], fov: 58 },
   gate: { pos: [37.4, 1.9, 90.2], look: [45.75, 2.1, 100], fov: 56 }   // behind the hut, on the line through the gate, with the board on your left
 };

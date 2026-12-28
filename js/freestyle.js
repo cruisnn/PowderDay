@@ -11,8 +11,11 @@ export function parkLine(k, emit) {
   let flight = null, sliding = null, distance = 0, lastZ = k.z;
   const line = {
     eligible: k.z === RUNS.park.start.z,
-    points: 0, landed: 0, slides: 0, chain: 0, longest: 0, call: 0, spin: 0, flying: false,
+    points: 0, landed: 0, slides: 0, chain: 0, longest: 0, call: 0, spin: 0, flying: false, grab: false,
     get target() { return jumps[next]; },
+    hold() {
+      if (line.target && k.stun <= 0) line.grab = !line.grab;
+    },
     arm() {
       if (line.target && !flight && !k.air && k.stun <= 0) line.call = (line.call + 1) % 3;
     },
@@ -38,7 +41,8 @@ export function parkLine(k, emit) {
         flight = { turns, duration: Math.min(air, 0.86 * turns), side: k.lean < 0 ? -1 : 1 };
         line.flying = true;
       } else if (k.z > jump.z + 2) {
-        if (line.call) judge("Missed the lip", 0);
+        if (line.call || line.grab) judge("Missed the lip", 0);
+        line.grab = false;
         line.chain = line.call = 0;
         next++;
       }
@@ -55,8 +59,9 @@ export function parkLine(k, emit) {
         else if (turns < line.call) judge("Short of " + line.call * 360 + "°", 0);
         else if (turns) {
           line.landed++;
-          judge(turns * 360 + "°", turns === 2 ? 900 : 360);
-        } else if (k.z - jump.z >= 5) judge("Straight air", 100);
+          judge(turns * 360 + "°" + (line.grab ? " + Grab" : ""), (turns === 2 ? 900 : 360) + (line.grab ? 180 : 0));
+        } else if (k.z - jump.z >= 5) judge(line.grab ? "Grab" : "Straight air", line.grab ? 280 : 100);
+        line.grab = false;
         next++; flight = null; line.flying = false; line.spin = line.call = 0;
       }
     }
@@ -68,7 +73,7 @@ export function parkLine(k, emit) {
         distance += Math.max(0, k.z - lastZ);
         if (distance >= 1) {
           line.slides++;
-          judge(feature.kind === "rail" ? "Rail" : "Box", feature.kind === "rail" ? 500 : 250);
+          judge(feature.kind === "rail" ? "Rail Grind" : "Funbox Grind", feature.kind === "rail" ? 500 : 250);
         }
       }
     }

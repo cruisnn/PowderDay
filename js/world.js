@@ -7,6 +7,8 @@ import { groundAt, groundNormal, buildTerrain, bakeHorizon } from "./terrain.js"
 import { createFar } from "./far.js";
 import { createSnow } from "./snow.js";
 import { slalomFlags } from "./slalom.js";
+import { square } from "./square.js";
+import { terrainPark } from "./park.js";
 import { createPost } from "./post.js";
 
 const on = (x, z, h = 0) => groundAt(x, z) + h;
@@ -30,7 +32,7 @@ export function createWorld(canvas, opts = {}) {
   const loading = [];
   const ctx = { THREE, scene, camera, renderer, atmos, snow, post, far, lite, on, groundAt, groundNormal };
   let done = 0;
-  for (const make of opts.parts || []) {
+  for (const make of [square, terrainPark, ...(opts.parts || [])]) {
     const p = make(ctx);
     if (!p) continue;
     parts.push(p);

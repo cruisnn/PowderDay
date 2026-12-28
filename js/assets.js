@@ -194,7 +194,7 @@ export function skier(ctx) {
   let marks;
   ctx.scene.add(group);
   let mixer = null, carve = null, stand = null, lean = 0, tall = 1, roll = 0;
-  let makeGhost, showGhost;
+  let makeGhost, showGhost, grabPose;
   const air = fx(ctx);   // the powder they throw, and the weather around them
   const part = {
     name: "skier", stats: null,
@@ -204,6 +204,22 @@ export function skier(ctx) {
       body.scale.setScalar(1.15);
       group.add(body);
       makeGhost = () => ghostRider(ctx.scene, body, THREE.AnimationClip.findByName(gltf.animations, "carve"));
+      // Blend from the animated pose, restoring it before the next mixer step.
+      const grips = [["spine", 0.7], ["thigh_L", -1.15], ["shin_L", 1.4], ["arm_L", -0.32], ["forearm_L", 0.46]]
+        .map(([name, angle]) => {
+          const joint = body.getObjectByName(name);
+          return { joint, saved: joint.quaternion.clone(), goal: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle) };
+        });
+      let tuck = 0;
+      grabPose = (grab, dt) => {
+        for (const { joint, saved } of grips) joint.quaternion.copy(saved);
+        mixer.update(dt);
+        tuck += ((grab ? 1 : 0) - tuck) * Math.min(1, dt * 11);
+        for (const { joint, saved, goal } of grips) {
+          saved.copy(joint.quaternion);
+          if (tuck > 0.001) joint.quaternion.slerp(goal, tuck);
+        }
+      };
       mixer = new THREE.AnimationMixer(body);
       carve = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, "carve"));
       stand = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, "stand"));
@@ -228,7 +244,7 @@ export function skier(ctx) {
       tall += (want - tall) * (dt > 0 ? 1 - Math.exp(-dt * 5) : 1);
       carve.time = clamp(1 + lean * (k.air ? 0.35 : 1), 0.02, 1.98);
       carve.setEffectiveWeight(1 - tall); stand.setEffectiveWeight(tall);
-      mixer.update(dt);
+      grabPose(S.grab, dt);
       // a fall puts you on your side for a moment
       roll += ((k.stun > 0 ? Math.min(1, k.stun * 2.2) * 1.25 : 0) - roll) * e;
       group.position.set(k.x, k.y + (k.stun > 0 ? 0.12 * roll : 0), k.z);
@@ -551,7 +567,7 @@ export function village(ctx) {
     // the arrow boards, as the model has them: where the board is, the way it looks, how far it leans
     const LEFT = [[0.36, 2.035, -0.075], [0.122, -0.993], -0.042], RIGHT = [[-0.405, 1.65, -0.07], [-0.139, -0.99], -0.032], AHEAD = [[-0.04, 2.585, -0.12], [0, -1], 0];
     group.add(fix(FACES.arrow("Gate", SIGNS_JA.gate), top, floor(top), ...LEFT));
-    group.add(fix(FACES.arrow("Park", SIGNS_JA.park), top, floor(top), ...RIGHT));
+    group.add(fix(FACES.arrow("Terrain Park", SIGNS_JA.park), top, floor(top), ...RIGHT));
     group.add(fix(FACES.ahead("Groomed", SIGNS_JA.groomed), top, floor(top), ...AHEAD));
     group.add(fix(FACES.arrow("Lift", SIGNS_JA.lift), fin, floor(fin), ...RIGHT));
 

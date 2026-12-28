@@ -70,3 +70,13 @@ test("race a full saved run, pause the ghost, protect best, turn it off and rese
   assert.equal(save.data.paces, undefined);
   game.end();
 });
+
+test("an older park ghost starts racing at the new drop without changing the recording", () => {
+  const oldX = Math.round(RUNS.park.centre(74) * 100);
+  const tape = Array.from({ length: 513 }, (_, i) => [i * 160, oldX - i, 0, 0, 0, 0]);
+  const ghost = playback("park", tape);
+  assert.ok(Math.abs(ghost.frame(0).z - RUNS.park.start.z) < 0.001);
+  assert.ok(Math.abs(ghost.at(RUNS.park.start.z)) < 0.001);
+  assert.equal(ghost.frame(ghost.best).z, FINISH_Z);
+  assert.equal(tape[0][0], 0);
+});

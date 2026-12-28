@@ -3,8 +3,9 @@
 // Facing downhill (+z), +x is the rider's left and the left of the screen.
 import { parkResult } from "./freestyle.js";
 import { clamp, lerp, smooth, LIFT } from "./land.js";
-import { RUNS, FINISH_Z } from "./course.js";
-import { VIEWS, PROPS, LIFT_SIDE, LINE_OFF } from "./places.js";
+import { RUNS, FINISH_Z, FEATURES } from "./course.js";
+import { SCANNER, boarding, destination, walk, patio, glassX } from "./town.js";
+import { VIEWS, PROPS, LIFT_SIDE, LINE_OFF, LODGE } from "./places.js";
 import { slalom, scoreSlalom } from "./slalom.js";
 import { createBus } from "./bus.js";
 import { createSkier } from "./ski.js";
@@ -26,7 +27,7 @@ const UP = 0.3, DOWN = 0.55;   // a cut: the snow-light comes up, the picture ch
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 const ease = (t) => t * t * (3 - 2 * t);
-const KEYS = { ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowDown: "d", s: "d", S: "d" };
+const KEYS = { ArrowUp: "u", w: "u", W: "u", q: "q", Q: "q", e: "e", E: "e", ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r", ArrowDown: "d", s: "d", S: "d" };
 
 export function createGame(world, { save, talk = [], calm = () => false, canvas = null, hour: fixedHour = null, onQuality = null } = {}) {
   const bus = createBus();
@@ -38,7 +39,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   // what the scenery needs to know each frame
   const S = { phase: "loading", gate: "locked", day: 1, liftU: -1, skier: { show: false, x: 0, y: 0, z: 0, a: 0, pitch: 0, lean: 0, v: 0, air: false, high: 0, stun: 0, slide: false } };
 
-  const ski = createSkier({ groundAt: world.groundAt, emit: (type, data) => { if (state.phase === "run") bus.emit(type, data); } });
+  const ski = createSkier({ guidePark: true, groundAt: world.groundAt, emit: (type, data) => { if (state.phase === "run") bus.emit(type, data); } });
   const k = ski.k;
   const pace = paceRun({ bus, save, state, S, k });
   world.ready.then(() => {
@@ -49,9 +50,12 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   // ---------- the camera ----------
   // a named view from places.js, as a place to stand and the way to face
   function stand(name) {
-    const v = VIEWS[name], x = v.pos[0], z = v.pos[2], y = g(x, z) + v.pos[1];
+    const v = VIEWS[name];
+    const portrait = name === "plaza" && world.camera?.aspect < 0.85;
+    const { x, z } = portrait ? patio(0, 28.8) : { x: v.pos[0], z: v.pos[2] };
+    const y = g(x, z) + v.pos[1];
     const dx = v.look[0] - x, dz = v.look[2] - z, dy = g(v.look[0], v.look[2]) + v.look[1] - y;
-    return { x, y, z, yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), fov: v.fov, roll: 0 };
+    return { x, y, z, yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), fov: portrait ? 67 : v.fov, roll: 0 };
   }
   const cam = stand("title"), aim = { ...cam };
   let mode = "hold", rest = stand("title");       // hold: stand at rest. lift: ride the chair. chase: follow the skier.
@@ -76,7 +80,8 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     const hill = lead(k.run, k.z), wantA = hill + (k.a - hill) * 0.5;
     camA = snap ? wantA : camA + wrap(wantA - camA) * (1 - Math.exp(-dt * 2.6));
     const tree = smooth(520, 720, k.z), stop = smooth(FINISH_Z - 60, FINISH_Z + 4, k.z);
-    const back = lerp(lerp(9.5, 7.4, tree), 8.4, stop), up = lerp(lerp(3.0, 2.3, tree), 2.4, stop);
+    const approach = k.run === "park" && world.camera?.aspect < 0.85 ? 6 * (1 - smooth(176, 199, k.z)) : 0;
+    const back = lerp(lerp(9.5, 7.4, tree), 8.4, stop) + approach, up = lerp(lerp(3.0, 2.3, tree), 2.4, stop);
     const x = k.x - Math.sin(camA) * back, z = k.z - Math.cos(camA) * back, floor = g(x, z);
     const wantY = Math.max(floor + up, k.y + 1.9) + k.high * 0.5;
     camY = snap ? wantY : camY + (wantY - camY) * (1 - Math.exp(-dt * 7));
@@ -85,6 +90,16 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     const wantP = Math.atan2(k.y + 1.1 - camY, back) + lerp(0.19, 0.14, stop);
     camP = snap ? wantP : camP + (wantP - camP) * (1 - Math.exp(-dt * 5));
     aim.x = x; aim.y = camY; aim.z = z; aim.yaw = camA; aim.pitch = camP;
+    if (k.run === "park" && !calm() && k.z < 520) {
+      // Look across the rider's shoulder so the steel profiles read against the snow.
+      const steel = FEATURES.find(f => f.kind !== "kicker" && k.z > f.z - 38 && k.z < f.z + 18);
+      if (steel) {
+        const t = smooth(steel.z - 38, steel.z - 12, k.z) * (1 - smooth(steel.z + 3, steel.z + 18, k.z));
+        const side = (world.camera?.aspect < 1 ? 2.6 : 4.7) * t;
+        aim.x += side; aim.y += 1.55 * t;
+        aim.yaw -= Math.atan2(side, 12); aim.pitch -= 0.095 * t;
+      }
+    }
     aim.fov = 60 + 6 * smooth(10, 27, k.v); aim.roll = calm() ? 0 : -k.lean * 0.035;
   }
 
@@ -130,13 +145,55 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     bus.emit("phase", { phase: next, from });
   }
 
-  let placeTimer = null;
+  let placeTimer = null, walking = 0;
+  S.bubble = (speaker, guests) => bus.emit("visitors", { speaker, guests });
+  function inspection(index) {
+    const x = glassX(index), side = 0.075 * Math.cos(index * 0.62);
+    const at = patio(x + side, world.camera?.aspect < 0.85 ? 8.095 : 7.87), target = patio(x, 7.02);
+    return { ...at, y: g(LODGE.x, LODGE.z) + 1.35, yaw: Math.atan2(target.x - at.x, target.z - at.z),
+      pitch: -0.26, roll: 0, fov: 42 };
+  }
+  function enterQueue(here) {
+    if (S.boarding || state.place === "chair") return;
+    if (placeTimer) never(placeTimer);
+    state.place = "chair";
+    keys = {}; walking = 0;
+    bus.emit("place", { place: "chair" });
+    const gate = boarding(here ? rest.x : SCANNER.x, here ? rest.z : SCANNER.z + 5.8);
+    shift(() => {
+      S.boarding = gate; mode = "queue";
+      Object.assign(S.skier, { show: true, a: Math.PI, pitch: 0, lean: 0, v: 1.7, air: false, high: 0, stun: 0, slide: false });
+    }, here ? 0.48 : 0);
+  }
+  function queueView() {
+    const pass = S.boarding, x = pass.x, z = pass.z;
+    Object.assign(S.skier, { x, y: g(x, z), z });
+    const offset = world.camera?.aspect < 1 ? 0.32 : 0.86;
+    Object.assign(aim, { x: SCANNER.x + offset, y: g(x, z) + 2.75, z: z + (world.camera?.aspect < 1 ? 7.8 : 4.65),
+      yaw: Math.PI + offset * 0.12, pitch: world.camera?.aspect < 1 ? -0.124 : -0.188, roll: 0, fov: 53 });
+  }
+  function explore(dt) {
+    if (state.place !== "plaza" || placeTimer || mode !== "hold" || cut && !cut.did) return;
+    const axis = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
+    const forward = walking + axis("u", "d"), side = axis("r", "l");
+    rest.yaw += axis("q", "e") * dt * 1.9;
+    if (!forward && !side) return;
+    const speed = 4.15 * dt / Math.max(1, Math.hypot(forward, side));
+    const sn = Math.sin(rest.yaw), cs = Math.cos(rest.yaw);
+    walk(rest, (sn * forward - cs * side) * speed, (cs * forward + sn * side) * speed);
+    rest.y = lerp(rest.y, g(rest.x, rest.z) + 1.85, Math.min(1, dt * 4));
+    const spot = destination(rest);
+    if (spot === "chair") enterQueue(true);
+    else if (spot) acts.place({ place: spot });
+  }
   function goBase(secs) {
+    S.inspect = false; S.boarding = null; walking = 0; placeTimer = null;
     to("base");
     shift(() => { mode = "hold"; rest = stand("plaza"); lift = null; S.skier.show = false; S.liftU = -1; }, secs);
     light(BASE_HOUR[save.data.rides % 5]);
   }
   function beginLift() {
+    S.boarding = null;
     day = save.data.rides % 5;
     state.canSkip = save.data.rides > 0;
     save.ride();
@@ -159,11 +216,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     S.slalom = race;
     state.run = run;
     Object.assign(state, { progress: 0, time: 0, drop: 0, speed: 0 });
-    ski.begin(run, at);
+    ski.begin(run, at || RUNS[run].start);
     world.snow.line.clear();
     to("run");
     const change = () => { mode = "chase"; aimChase(0, true); S.skier.show = true; };
-    if (run === "gate" || at) cutTo(change); else shift(change, 1.3);
+    if (run === "gate" || run === "park" || at) cutTo(change); else shift(change, 1.3);
   }
   function finishRun() {
     const time = Math.round(k.t * 10) / 10, top = Math.round(k.top * 3.6);
@@ -185,7 +242,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       hour = RIDE_HOUR[day] || 3.3; light(hour);
       beginRun(state.run);
     },
-    start() { if (state.phase === "title") goBase(2.8); },
+    start() { if (state.phase === "title") goBase(0); },
     // Straight to the snow from the map on the title. The gate still goes by way of the summit and its sign.
     drop({ run }) {
       if (state.phase !== "title" || (run !== "slalom" && !RUNS[run])) return;
@@ -196,13 +253,41 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       beginRun(down, RUNS[down].start, run === "slalom" ? slalom() : null);
     },
     place({ place: p }) {
-      if (state.phase !== "base" || !VIEWS[p]) return;
+      if (state.phase !== "base" || state.place === "chair") return;
+      if (p === "chair") { enterQueue(false); return; }
+      if (p === "lodge") p = "shelf";
+      if (!["shelf", "plaza", "story"].includes(p)) return;
       if (placeTimer) never(placeTimer);
-      const there = stand(p), dist = Math.hypot(rest.x - there.x, rest.z - there.z), far = dist > 110, secs = clamp(dist / 42, 0.8, 1.7);
-      shift(() => { rest = there; }, far ? 0 : secs);
-      placeTimer = later(calm() || far ? UP + 0.1 : secs * 0.85, () => { placeTimer = null; if (state.phase !== "base") return; state.place = p; bus.emit("place", { place: p }); });
+      keys = {}; walking = 0;
+      S.inspect = p === "shelf"; S.glass = 0;
+      const there = S.inspect ? inspection(0) : stand(p);
+      const dist = Math.hypot(rest.x - there.x, rest.z - there.z);
+      const secs = dist > 35 ? 0 : clamp(dist / 10, 0.82, 1.6);
+      shift(() => { rest = there; }, secs);
+      placeTimer = later(calm() || !secs ? UP + 0.1 : secs, () => {
+        placeTimer = null;
+        if (state.phase !== "base") return;
+        state.place = p; bus.emit("place", { place: p });
+      });
     },
-    ride() { if (state.phase === "base" || state.phase === "finish") beginLift(); },
+    inspect({ index }) {
+      if (!S.inspect || index === S.glass) return;
+      S.glass = index;
+      shift(() => { rest = inspection(index); }, 0.35);
+    },
+    greet({ i }) {
+      const people = world.part("square")?.people;
+      if (state.phase === "base") people?.reply(people.guests[i]);
+    },
+    walk({ direction }) { walking = direction; },
+    look({ dx, dy }) {
+      if (state.phase !== "base" || state.place !== "plaza" || placeTimer) return;
+      rest.yaw += dx; rest.pitch = clamp(rest.pitch + dy, -0.52, 0.6);
+    },
+    ride() {
+      if (state.phase === "finish") goBase(0);
+      if (state.phase === "base" && !S.inspect) enterQueue(false);
+    },
     skip() { if (state.phase === "lift" && state.canSkip) arriveTop(); },
     slalom() {
       if (state.phase === "top" || (state.phase === "finish" && S.slalom)) beginRun("groomed", null, slalom());
@@ -212,6 +297,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     leaveGate() { if (state.phase !== "gate") return; to("top"); shift(() => { rest = stand("top"); }, 1.4); },
     home() { if (["top", "finish", "run", "lift"].includes(state.phase)) goBase(0); },
     pause({ on }) { if (!["lift", "run"].includes(state.phase) || state.paused === !!on) return; state.paused = !!on; keys = {}; bus.emit("pause", { paused: state.paused }); },
+    grab() { if (state.phase === "run" && !state.paused) k.park?.hold(); },
     spin() { if (state.phase === "run" && !state.paused) k.park?.arm(); },
     steer({ x }) { if (state.phase === "run") actSteer = -clamp(+x || 0, -1, 1); },
     brake({ on }) { if (state.phase === "run") actBrake = !!on; },
@@ -225,11 +311,12 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     const c = KEYS[e.key];
     if (!c || e.altKey || e.ctrlKey || e.metaKey) return;
     if (!down) { keys[c] = false; return; }
-    if (state.phase !== "run" || state.paused || typing(e)) return;
+    const roaming = state.phase === "base" && state.place === "plaza" && !e.target.closest?.("dialog");
+    if ((!roaming && state.phase !== "run") || state.paused || typing(e) || e.defaultPrevented) return;
     keys[c] = true;
     if (e.key.startsWith("Arrow")) e.preventDefault();
   };
-  const kd = key(true), ku = key(false), blur = () => { keys = {}; drag = null; dragSteer = 0; };
+  const kd = key(true), ku = key(false), blur = () => { walking = 0; keys = {}; drag = null; dragSteer = 0; };
   addEventListener("keydown", kd); addEventListener("keyup", ku); addEventListener("blur", blur);
   const pd = (e) => { if (state.phase !== "run" || state.paused || drag) return; drag = { id: e.pointerId, x: e.clientX }; };
   const pm = (e) => { if (!drag || e.pointerId !== drag.id) return; dragSteer = -clamp((e.clientX - drag.x) / clamp(innerWidth * 0.16, 56, 150), -1, 1); };
@@ -248,6 +335,13 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
 
     for (const t of [...timers]) { t.secs -= dt; if (t.secs <= 0) { never(t); t.fn(); } }
 
+    if (state.phase === "base") {
+      explore(dt);
+      if (S.boarding && !cut) {
+        S.boarding.advance(dt, () => bus.emit("scan"));
+        if (S.boarding.done) { mode = "hold"; rest = { ...cam }; beginLift(); }
+      }
+    }
     if (state.phase === "lift" && lift && mode === "lift") {
       lift.t += dt;
       state.progress = Math.min(1, lift.t / RIDE);
@@ -286,15 +380,24 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       veil = cut.did ? 1 - (cut.t - UP) / DOWN : cut.t / UP;
       if (cut.t >= UP + DOWN) { cut = null; veil = 0; }
     }
-    if (mode === "chase") aimChase(dt, false);
+    if (mode === "queue" && S.boarding) queueView();
+    else if (mode === "chase") aimChase(dt, false);
     else if (mode === "lift" && lift) aimLift(time);
     else {
       Object.assign(aim, rest);
-      if (!calm()) { aim.yaw += Math.sin(time * 0.17) * 0.006; aim.pitch += Math.sin(time * 0.13) * 0.003; }   // nobody stands perfectly still
+      if (!calm() && !S.inspect) { aim.yaw += Math.sin(time * 0.17) * 0.006; aim.pitch += Math.sin(time * 0.13) * 0.003; }   // nobody stands perfectly still
     }
     if (mix) {
       mix.t += dt;
-      if (mix.t >= mix.secs) { mix = null; Object.assign(cam, aim); } else blend(mix.from, aim, ease(mix.t / mix.secs), cam);
+      if (mix.t >= mix.secs) { mix = null; Object.assign(cam, aim); }
+      else {
+        const u = ease(mix.t / mix.secs);
+        blend(mix.from, aim, u, cam);
+        if (S.inspect && mix.secs > 0.5) {
+          const arc = Math.sin(Math.PI * u) * 0.48;
+          cam.x += arc * Math.cos(LODGE.yaw); cam.z -= arc * Math.sin(LODGE.yaw);
+        }
+      }
     } else Object.assign(cam, aim);
     if (state.phase === "lift") state.alt = Math.round(cam.y + BASE_ALT);
 
@@ -306,6 +409,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     if (state.phase === "lift" || state.phase === "run") { hudClock += dt; if (hudClock >= 0.1) { hudClock = 0; bus.emit("hud"); } }
 
     S.park = state.phase === "run" && k.run === "park" && k.z < 520;
+    S.grab = S.park && k.park.flying && k.park.grab && !calm();
     S.spin = S.park && !calm() ? k.park.spin : 0;
     S.phase = state.phase; S.gate = state.gate; S.day = day;
     view.pos[0] = cam.x; view.pos[1] = cam.y; view.pos[2] = cam.z;

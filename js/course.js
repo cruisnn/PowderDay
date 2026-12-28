@@ -20,7 +20,7 @@ export const RUNS = {
   park: {
     id: "park", centre: (z) => mid(z) + parkOff(z),
     half: (z) => lerp(lerp(22, 11, smooth(70, 160, z)), groomedHalf(z), smooth(560, 640, z)),
-    start: { z: 74, a: -0.3 }
+    start: { z: 163, a: -0.14, v: 13 }
   },
   gate: {
     id: "gate", centre: (z) => mid(z) + gateOff(z) + weave(z),
@@ -57,19 +57,24 @@ export function groomed(x, z) {
 
 // ---------- the park ----------
 // kind, how far down, how far left of the park's middle, then its size. Everything lines up with the fall line.
+export const PARK_ARCH = 179;
 const P = (z, dx) => RUNS.park.centre(z) + dx;
 export const FEATURES = [
-  { kind: "kicker", z: 205, x: P(205, 0), H: 1.1, L: 8, W: 6 },
-  { kind: "box", z: 262, x: P(262, 5.5) },
-  { kind: "kicker", z: 318, x: P(318, -1), H: 1.6, L: 9, W: 6 },
-  { kind: "rail", z: 378, x: P(378, -5.5) },
-  { kind: "kicker", z: 440, x: P(440, 1), H: 2.0, L: 10, W: 6.5 },
-  { kind: "box", z: 496, x: P(496, -4.5) }
+  { kind: "kicker", z: 205, x: P(205, 0), size: "S", H: 1.25, L: 8, W: 6 },
+  { kind: "box", z: 262, x: P(262, 0) },
+  { kind: "kicker", z: 318, x: P(318, -1), size: "M", H: 1.85, L: 9, W: 6 },
+  { kind: "rail", z: 378, x: P(378, -1.1), rainbow: true },
+  { kind: "kicker", z: 440, x: P(440, -3.4), size: "XL", H: 2.25, L: 12.8, W: 8 },
+  { kind: "rail", z: 496, x: P(496, -7.4) }
 ];
 for (const f of FEATURES) {
-  if (f.kind === "kicker") { f.z0 = f.z - f.L - 1; f.z1 = f.z + 1.6; f.r = f.W / 2 + 2.2; }
-  else if (f.kind === "box") { f.z0 = f.z - 6.4; f.z1 = f.z + 3; f.r = 1.5; f.top = 0.46; }
-  else { f.z0 = f.z - 8.5; f.z1 = f.z + 3.5; f.r = 1.6; f.top = 1.04; f.end = 0.48; }
+  if (f.kind === "kicker") { f.z0 = f.z - f.L - 1; f.z1 = f.z + (f.size === "XL" ? 16 : 1.6); f.r = f.W / 2 + 2.2; }
+  else if (f.kind === "box") { f.z0 = f.z - 6.4; f.z1 = f.z + 3; f.r = 1.8; f.top = 0.65; f.width = 1.7; f.from = -3; }
+  else { f.z0 = f.z - 8.5; f.z1 = f.z + 3.5; f.r = 1.8; f.top = 0.92; f.width = 0.42; f.from = -3.5; }
+}
+export function metalHeight(f, z) {
+  const u = clamp((z - f.z - f.from) / (f.z1 - f.z - f.from), 0, 1);
+  return f.top + (f.rainbow ? 0.56 * Math.sin(Math.PI * u) : 0);
 }
 // shaped snow and steel on top of the hill: metres above the snow that would be there otherwise.
 // out.slide comes back 1 while you are on a box or a rail
@@ -82,11 +87,11 @@ export function featureHeight(x, z, out = _f) {
     const dx = Math.abs(x - f.x);
     if (dx > f.r) return 0;
     if (f.kind === "kicker") {
-      const t = clamp((z - (f.z - f.L)) / f.L, 0, 1), body = z <= f.z ? f.H * t * t : f.H * (1 - smooth(0, 1.3, z - f.z));
+      const t = clamp((z - (f.z - f.L)) / f.L, 0, 1), body = z <= f.z ? f.H * t * t : f.H * (f.size === "XL" ? 1 - smooth(8, 16, z - f.z) : 1 - smooth(0, 1.3, z - f.z));
       return body * (1 - smooth(f.W / 2, f.W / 2 + 1.9, dx));
     }
-    const steel = f.kind === "box" ? 0.32 : 0.3, from = f.kind === "box" ? -3 : -3.5, dz = z - f.z;
-    if (dz >= from) { if (dx < steel) { out.slide = 1; return f.kind === "box" ? f.top : lerp(f.top, f.end, (dz - from) / 7); } return 0; }
+    const steel = f.width / 2 + 0.23, from = f.from, dz = z - f.z;
+    if (dz >= from) { if (dx < steel) { out.slide = 1; return metalHeight(f, z); } return 0; }
     // the snow ramp that carries you up onto it
     return f.top * smooth(f.z0 - f.z, from - 0.3, dz) * (1 - smooth(0.7, f.r, dx));
   }
@@ -107,6 +112,10 @@ export function bounds(run, x, z, out = _w) {
     const m = mid(z), g = groomedHalf(z);
     lo = z < 660 ? Math.min(m - g, RUNS.park.centre(z) - RUNS.park.half(z)) : m - g; hi = m + g;
     lo -= 1.5; hi += 1.5;
+  }
+  if (run === "park" && z >= PARK_ARCH - 5 && z <= 511) {
+    const w = RUNS.park.half(z) - 0.65 - 2.3 * (1 - smooth(1, 7, Math.abs(z - PARK_ARCH)));
+    lo = RUNS.park.centre(z) - w; hi = lo + 2 * w;
   }
   if (x < lo) { out.over = lo - x; out.back = 1; } else if (x > hi) { out.over = x - hi; out.back = -1; }
   return out;

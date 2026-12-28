@@ -63,7 +63,7 @@ export function hudView(ctx, { phase }) {
     let noteTimer = 0;
     const shout = (text) => { note.textContent = text; note.classList.add("is-up"); clearTimeout(noteTimer); noteTimer = setTimeout(() => note.classList.remove("is-up"), 1500); };
     off.push(() => clearTimeout(noteTimer));
-    off.push(game.on("jump", ({ air }) => { if (air >= 0.4) shout(air.toFixed(1) + " seconds in the air"); }));
+    off.push(game.on("jump", ({ air }) => { if (air >= 0.4 && !game.S.park) shout(air.toFixed(1) + " seconds in the air"); }));
     off.push(game.on("bump", ({ kind }) => shout({ tree: "That was a tree.", fence: "That was the fence.", fall: "Up you get." }[kind] || "Up you get.")));
     if (game.skier.park) parkTicket(ctx, el, ticket, off, shout);
     el.append(note, pads(ctx, off));

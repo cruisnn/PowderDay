@@ -5,7 +5,7 @@ import { COUNT, today } from "../../js/slalom.js";
 
 const ROUTES = {
   groomed: { line: "groomed", go: "Ski Groomed", note: "Wide turns, then birch trees. Finish once and your own ghost is there to race.", stops: ["Open bowl", "Tree line", "Birch trail", "Run-out"] },
-  park: { line: "park", go: "Ski the Park", note: "Three kickers, two boxes and a rail. Set a 360° or 720° before the lip.", stops: ["First kicker", "Rail and boxes", "Birch trail", "Run-out"] },
+  park: { line: "park", go: "Drop into Terrain Park", note: "Three kickers, a funbox and two rails. Set a spin or grab before the lip.", stops: ["First kicker", "Rails and box", "Birch trail", "Run-out"] },
   slalom: { line: "groomed", go: "Race today's slalom", note: COUNT + " gates on Groomed. Everyone gets the same new course each day.", stops: ["First gates", "Tree line", "Birch trail", "Last gates"] },
   gate: { line: "gate", go: "Go to the gate", note: "Earn five stamps at the hut to open the deep birch run.", stops: ["Gate hut", "Powder field", "Birch glade", "Back on the piste"] }
 };
@@ -73,7 +73,7 @@ export function trailMap(ctx) {
   const el = h("section.map-card", { "aria-labelledby": "map-title" },
     h("div.map-top", null, h("h2.lop-sign", { id: "map-title" }, "Trail map"),
       h("button.lop-link.linkish", { type: "button", "aria-haspopup": "dialog", onclick: () => ctx.open("sky") }, symbol("forecast"), "Sky and snow")),
-    h("fieldset.map-runs", null, h("legend.lop-sr", null, "Pick a run"), pick("groomed", R.groomed.name), pick("park", R.park.name), pick("slalom", "Slalom"), pick("gate", R.gate.name)),
+    h("fieldset.map-runs", null, h("legend.lop-sr", null, "Pick a run"), pick("groomed", R.groomed.name), pick("park", "Terrain Park"), pick("slalom", "Slalom"), pick("gate", R.gate.name)),
     h("div", { "aria-live": "polite" }, note, record),
     go,
     h("div.map-picture", null, picture, h("label", { for: "map-range" }, "Trace the run", stop), range));
