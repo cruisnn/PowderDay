@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { CHUTE, dailyGates, drop, fork, grade, heading, LENGTH, position, STEP, width } from '../src/course.js';
 import { ghostAt, newRun, reference, start, step } from '../src/run.js';
+import { rangeAt, sample, summit } from '../src/land.js';
 import { mixLevels } from '../src/audio.js';
 
 const gates = dailyGates('2026-01-20');
@@ -187,10 +188,62 @@ test('the full Blender payload fits 6 MB and the skier has all articulated joint
     assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
     const glb = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
     assert.match(glb.asset.generator, /Blender/);
-    for (const mesh of glb.meshes) assert.ok('COLOR_0' in mesh.primitives[0].attributes);
-    if (file === 'skier.glb') for (const joint of ['Torso','Head','ArmL','ArmR','LegL','LegR','KneeL','KneeR','SkiL','SkiR','PoleL','PoleR']) {
+    for (const mesh of glb.meshes) {
+      const part = mesh.primitives[0];
+      for (const attr of ['POSITION', 'NORMAL', 'COLOR_0', 'TEXCOORD_0']) {
+        assert.ok(attr in part.attributes, file + ' missing ' + attr);
+      }
+    }
+    if (file === 'skier.glb') for (const joint of ['Torso','Head','ArmL','ArmR','LegL','LegR','KneeL','KneeR','SkiL','SkiR','PoleL','PoleR','Pack','DeckL','DeckR']) {
       assert.ok(glb.nodes.some(n => n.name === joint));
     }
   }
   assert.ok(size < 6000000);
+});
+
+test('committed alternating edges build speed, tapping and wall riding do not', () => {
+  const r = ride(r => ({ steer: Math.sign(Math.sin(4.5*r.time)) }), r => r.chain >= 3);
+  assert.ok(r.boost > .75);
+  const v = r.v;
+  step(r,{ brake: true },STEP,gates);
+  assert.equal(r.chain,0);
+  assert.ok(r.v < v);
+  const tap = ride(r => ({ steer: Math.sign(Math.sin(38*r.time)) }),r => r.time>8);
+  assert.equal(tap.chain,0);
+  const wall = ride(() => ({ steer: 1 }),r => r.time>8);
+  assert.equal(wall.chain,0);
+});
+
+test('park trick chain carries momentum without changing the value of a trick', () => {
+  const r = ride(r => ({ steer: r.s>307 && r.s<321 || r.air && !r.rail && (r.s<500 || r.s>605) ? 1 : 0,
+    grab: r.s<500 || r.s>605 }), r=>r.s>680);
+  assert.equal(r.combo,3);
+  assert.equal(r.score,1980);
+  assert.deepEqual(r.tricks,['360° · Method Grab','Rail Grind','720° · Method Grab']);
+});
+
+test('both lines stay on the mountain through the switchback, split and runout', () => {
+  for (const alpine of [false, true]) {
+    for (let s = alpine ? CHUTE : 0; s <= LENGTH; s += 1.17) {
+      for (const side of [-1, 1]) {
+        const [x, y, z] = position(s, side * fork(s) * 10, alpine);
+        const [base, offset] = sample(x, z);
+        near(base + (alpine ? offset : 0), y, .03);
+      }
+    }
+  }
+});
+
+test('the summit has a crater and a continuous descent into the far valley', () => {
+  const [x,z] = summit;
+  const rim = rangeAt(x,z+150);
+  assert.ok(rim > rangeAt(x,z) + 60);
+  assert.ok(rim > rangeAt(x,z+2400) + 950);
+  for (let i=0; i<12; i++) {
+    const a = i * Math.PI / 6;
+    const at = radius => rangeAt(x + Math.sin(a)*radius, z + Math.cos(a)*radius);
+    assert.ok(at(160) > at(350) && at(350) > at(550));
+    // On the back side another ridge crosses the lower slopes.
+    if (Math.cos(a) >= 0) assert.ok(at(550) > at(1000));
+  }
 });

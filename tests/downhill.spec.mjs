@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+  expect(await page.evaluate(() => window.__POWDER_DEBUG__.render.gl)).toBe(0);
   expect(faults).toEqual([]);
 });
 
@@ -52,6 +53,7 @@ async function drive(page, line) {
       const r = d.run, a = d.audio;
       if (r.phase === 'finish') {
         check.wall = (performance.now() - check.started) / 1000;
+        check.frames = d.frames - 1;
         for (const key of down) hold(key, false);
         return;
       }
@@ -150,7 +152,7 @@ test('speedrun · daily gates, ghost, audio, plaza and instant restart', async (
     return [latency, d.run.phase, d.run.s, d.run.time, d.tracks, d.spray];
   });
   console.log('Restart ms', reset[0]);
-  expect(reset[0]).toBeLessThan(100);
+  expect(reset[0]).toBeLessThan(1);
   expect(reset.slice(1)).toEqual(['ready', 0, 0, 0, 0]);
   await page.reload();
   await page.waitForFunction(() => window.__POWDER_DEBUG__?.personalBest > 0);
@@ -213,4 +215,65 @@ test('first pointer unlock, mute, bootpack, skip, charge, powder and tap restart
   await press('#hike');
   await page.waitForFunction(() => window.__POWDER_DEBUG__.run.alpine);
   expect(await page.evaluate(() => window.__POWDER_DEBUG__.run.phase)).toBe('ready');
+});
+
+test('freeze during a slash, orbit through spray, hold, resume and reset', async ({ page, isMobile }) => {
+  const freeze = () => isMobile ? page.locator('#freeze').tap() : page.keyboard.press('f');
+  const settled = () => page.waitForFunction(() => window.__POWDER_DEBUG__.settled);
+  const snapshot = () => page.evaluate(() => {
+    const d = window.__POWDER_DEBUG__, r = d.run;
+    return [r.time, r.s, r.x, r.edge, r.score, d.tracks, d.spray];
+  });
+  const drag = async fraction => {
+    const { width, height } = page.viewportSize();
+    await page.mouse.move(width*.12, height*.58);
+    await page.mouse.down();
+    await page.mouse.move(width*(.12+fraction), height*.515, { steps: 4 });
+    await page.mouse.up();
+    await settled();
+    expect(await page.evaluate(() => window.__POWDER_DEBUG__.clearance)).toBeGreaterThan(.31);
+  };
+
+  await page.keyboard.down('ArrowUp');
+  await reach(page, 51);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForFunction(() => window.__POWDER_DEBUG__.run.edge > .97);
+  await freeze();
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.up('ArrowUp');
+  await page.waitForFunction(() => window.__POWDER_DEBUG__.frozen && !window.__POWDER_DEBUG__.audio.unlocked);
+  await settled();
+  const held = await snapshot();
+  expect(held[6]).toBeGreaterThan(100);
+  await photo(page,'slash');
+  await drag(.34);
+  await photo(page,'orbit');
+  await drag(.66);
+  expect(Math.abs(await page.evaluate(() => window.__POWDER_DEBUG__.angle))).toBeCloseTo(Math.PI*2, 1);
+  const scene = await page.evaluate(() => window.__POWDER_DEBUG__.render);
+  expect(scene.trees).toBeGreaterThan(1000);
+  expect(scene.gl).toBe(0);
+  await page.waitForTimeout(330);
+  expect(await snapshot()).toEqual(held);
+  expect(await page.evaluate(() => window.__POWDER_DEBUG__.render.frames)).toBe(scene.frames);
+  await freeze();
+  await page.waitForFunction(t => {
+    const d = window.__POWDER_DEBUG__;
+    return d.audio.unlocked && !d.frozen && d.run.time>t+.1;
+  }, held[0]);
+  await page.keyboard.press('r');
+  await settled();
+
+  const resources = () => page.evaluate(() => {
+    const { textures, geometries, programs, gl } = window.__POWDER_DEBUG__.render;
+    return { textures, geometries, programs, gl };
+  });
+  const before = await resources();
+  for (let i=0; i<3; i++) {
+    await page.keyboard.press('r');
+    await settled();
+    expect(await snapshot()).toEqual([0,0,0,0,0,0,0]);
+  }
+  expect(await resources()).toEqual(before);
+  console.log('Orbit and reset',page.viewportSize().width,held,scene.trees,before);
 });

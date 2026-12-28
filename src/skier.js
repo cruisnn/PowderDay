@@ -1,58 +1,56 @@
 import * as THREE from 'three';
 import { grade, heading, position } from './course.js';
-import { enamel } from './world.js';
+import { finish } from './atmosphere.js';
 
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
-const project = new THREE.Matrix4();
-const contact = new THREE.MeshBasicMaterial({
-  color: 0x6596c7, transparent: true, opacity: .7, side: THREE.DoubleSide,
-  depthWrite: false, forceSinglePass: true
-});
-
 export function athlete(scene, model, ghost = false) {
-  const pivot = new THREE.Group(), body = model.clone(), paint = enamel(false, ghost);
+  const pivot = new THREE.Group(), body = model.clone(), paint = finish({ ghost });
   scene.add(pivot);
   pivot.add(body);
-  const shadow = new THREE.Group();
-  if (!ghost) scene.add(shadow);
   const joints = {};
   body.traverse(obj => {
     if (!obj.isMesh) return;
     obj.material = paint;
     obj.renderOrder = 3;
     joints[obj.name] = obj;
-    if (ghost) return;
-    const silhouette = new THREE.Mesh(obj.geometry, contact);
-    silhouette.matrixAutoUpdate = false;
-    silhouette.renderOrder = 1;
-    shadow.add(silhouette);
+    obj.castShadow = obj.receiveShadow = !ghost;
   });
-  const { Torso, Head } = joints;
+  const { Torso, Head, Pack } = joints;
   const limbs = [-1, 1].map(d => {
     const find = name => joints[name + (d === 1 ? 'R' : 'L')];
     const leg = find('Leg'), knee = find('Knee');
-    return { d, leg, knee, ski: find('Ski'), arm: find('Arm'), pole: find('Pole'),
+    const carried = find('Deck').clone();
+    carried.position.set(d*.098, .032, .139);
+    carried.rotation.set(Math.PI/2, 0, -.14, 'ZXY');
+    Pack.add(carried);
+    return { d, leg, knee, deck: find('Deck'), ski: find('Ski'), arm: find('Arm'), pole: find('Pole'),
       femur: knee.position.clone(), tibia: vec(0, -.329, .148) };
   });
 
   function pose(s, x, r, steer, hike = false) {
     pivot.visible = true;
+    Pack.visible = hike;
     const cadence = hike ? Math.sin(r.climb * 97) : 0;
     pivot.position.fromArray(position(s, x, r.alpine || hike));
     pivot.rotation.set(-Math.atan(grade(s, r.alpine || hike)), -heading(s), 0, 'YXZ');
     const grab = ghost ? 0 : r.grab * Math.min(1, r.height * 1.35);
     const air = ghost ? 0 : r.air;
-    const lean = steer * .43;
+    const lean = steer * .59;
     const crouch = ghost ? .08 : .14 * r.tuck * (1 - grab) + .117 * r.charge + .116 * r.landing + grab * .126;
-    body.position.y = ghost ? 0 : r.height;
-    body.rotation.set(grab * .22, hike ? Math.PI : -steer * .49 - (ghost ? 0 : r.spin * Math.PI / 180),
+    // Lift along world up. Roll around the hips so a grab cannot swing the
+    // torso a metre out of the camera's orbit or into the uphill face.
+    if (!ghost) pivot.position.y += r.height;
+    body.rotation.set(grab * .22, hike ? Math.PI : -steer * .54 - (ghost ? 0 : r.spin * Math.PI / 180),
       -grab * 1.03, 'YXZ');
-    Torso.position.set(lean * .79, .925 - crouch - .107 * Math.abs(steer) + .035 * Math.abs(cadence), .115 + crouch * .47);
-    Torso.rotation.set(-crouch * 2.99 - (hike ? .22 : .006), steer * .25, -lean * .81 - grab * .53);
+    body.position.set(0, -.81, 0).applyQuaternion(body.quaternion);
+    body.position.y += .81;
+    Torso.position.set(lean * .76, .925 - crouch - .171 * Math.abs(steer) + .035 * Math.abs(cadence), .115 + crouch * .47);
+    Torso.rotation.set(-crouch * 2.99 - (hike ? .54 : .042), steer * .32, -lean * .68 - grab * .53);
     Head.rotation.set(crouch * 2.71, -steer * .31, lean * .36);
-    for (const { d, leg, knee, ski, arm, pole, femur, tibia } of limbs) {
+    for (const { d, leg, knee, deck, ski, arm, pole, femur, tibia } of limbs) {
+      deck.visible = !hike;
       ski.position.z = d * (.104 * steer + cadence * .23) - .18 * grab;
-      ski.position.y = .044 + .04 * Math.max(0, d * cadence) + (.355 + .089 * d) * grab;
+      ski.position.y = (hike ? -.041 : .044) + .13 * Math.max(0, d * cadence) + (.355 + .089 * d) * grab;
       ski.rotation.set(air ? .124 - grab * (.56 + d * .13) : 0, d * (.008 + grab * .266), -lean);
       leg.position.copy(Torso.position);
       leg.position.x += d * .114;
@@ -75,21 +73,15 @@ export function athlete(scene, model, ghost = false) {
         const reach = new THREE.Quaternion().setFromUnitVectors(pole.position.clone().normalize(), target.normalize());
         arm.quaternion.slerp(reach, grab);
       }
-      pole.rotation.set(-.41 * d * steer - .5 * Math.abs(steer) + crouch * .17 + (air ? .68 : 0), d * -.14, 0);
+      // Keep pole grips at the palms and point the shafts outside the hips
+      // independently of the shoulder roll, including deep tucks.
+      const shaft = vec(d*.196,-.88,.792).normalize();
+      const direction = air ? vec(d*.96, -.31, .48)
+        : vec(d*.26, -.77+.34*Math.abs(steer), .84-cadence*d*.66);
+      direction.applyQuaternion(Torso.quaternion.clone().invert()).applyQuaternion(arm.quaternion.clone().invert());
+      pole.quaternion.setFromUnitVectors(shaft,direction.normalize());
     }
-    if (!ghost) {
-      if (!air) pivot.position.y += .021;
-      shadow.position.copy(pivot.position);
-      shadow.rotation.copy(pivot.rotation);
-      pivot.updateMatrixWorld();
-      project.set(1, 1.49, 0, 0, 0, .0004, 0, .018, 0, .63, 1, 0, 0, 0, 0, 1)
-        .multiply(pivot.matrixWorld.clone().invert());
-      Object.values(joints).forEach((joint, i) => {
-        const part = shadow.children[i];
-        part.matrix.multiplyMatrices(project, joint.matrixWorld);
-        part.matrixWorldNeedsUpdate = true;
-      });
-    }
+    if (!air) pivot.position.y += .012;
   }
   return { pose, hide: () => { pivot.visible = false; } };
 }
