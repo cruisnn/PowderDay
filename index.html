@@ -1,75 +1,44 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#398ec2">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff5131' d='M0 35 16 4l7 14 5-8 12 25Z'/%3E%3C/svg%3E">
-  <title>Powder Day · Niseko</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Powder Day · Love of Powder</title>
+  <meta name="description" content="The last run of the day, from the summit bowl to a lantern-lit village under Mount Yotei.">
+  <meta name="theme-color" content="#1d6cb8">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/brand/crest-64.png">
+  <link rel="apple-touch-icon" href="assets/brand/crest-180.png">
+  <link rel="preload" href="assets/fonts/saira-headline.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/style.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body data-phase="loading">
-  <canvas id="slope" aria-label="Downhill skiing in Niseko"></canvas>
-  <div class="veil"></div>
-  <header>
-    <div class="identity">
-      <svg viewBox="0 0 60 42" fill="currentColor" aria-hidden="true">
-        <path d="M0 39 23 2l8 13-6 9-2-4-12 19zm19 0L40 6l20 33H49l-9-15-9 15z"/>
-      </svg>
-      <div><strong>POWDER DAY</strong><div class="place"><i></i>NISEKO &nbsp; JAPAN</div></div>
-    </div>
-    <nav>
-      <button id="freeze" aria-label="Freeze the turn" aria-pressed="false" title="Freeze the turn (F)">
-        <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg><span>F</span>
-      </button>
-      <button id="restart" aria-label="Restart" title="Restart (R)">
-        <svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></svg><span>R</span>
-      </button>
-      <button id="sound" aria-label="Mute audio" aria-pressed="false" title="Audio">
-        <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 9q3 3 0 6m3-9q5 6 0 12"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg>
-      </button>
-    </nav>
-  </header>
-  <section id="progress">
-    <div><span id="stage"></span><span id="distance"></span></div>
-    <div class="track"><div id="fill"></div></div>
-  </section>
-  <div id="orbit">Drag to orbit <button id="resume">Resume</button></div>
-  <div id="notice" role="status"></div>
-  <div id="split"><span>↙ &nbsp;Daily Slalom</span><span>Terrain Park &nbsp;↘</span></div>
-  <div id="timer" class="stat">
-    <div class="label">Run time</div><strong id="time">00:00.00</strong>
-    <div id="delta"></div>
-  </div>
-  <div id="velocity" class="stat">
-    <div class="label">km/h</div><strong id="speed">0</strong>
-  </div>
+  <canvas id="slope" aria-label="A skier in a red jacket above a snowy valley, with Mount Yotei ahead"></canvas>
+
+  <img id="crest" src="assets/brand/crest-360.png" width="180" height="180" alt="Love of Powder">
+
+  <nav aria-label="Game">
+    <button id="restart" aria-label="Back to the top" title="Back to the top (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a7.5 7.5 0 1 1 1.6 5.6M5 5v6h6"/></svg></button>
+    <button id="sound" aria-label="Turn sound off" aria-pressed="false" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.500-4H4z"/><path class="on" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+  </nav>
+
   <main>
-    <div id="loading">Grooming the mountain…</div>
-    <div id="actions">
-      <button id="go">Start run <span class="key">Space</span><span class="tap">↓</span></button>
-      <button id="hike" aria-label="Hike Higher (+Alpine Chute)">
-        <svg viewBox="0 0 24 24"><path d="M2 19 12 3l10 16zm5-8 4 2 3-3 4 3"/></svg>
-        Hike higher <small>+ Alpine chute</small>
-      </button>
-    </div>
-    <button id="skip">Skip climb →</button>
-    <div id="result"><div class="label">Run complete</div><strong id="total"></strong><div id="summary"></div>
-      <button id="again">Ski again <span class="key">R</span></button>
-    </div>
-    <div id="keys">
-      <span><b>←</b><b>→</b> Carve</span><span><b>↑</b> Tuck</span><span><b>↓</b> Brake</span>
-      <span><b>Space</b> Hold &amp; release</span><span><b>G</b> Grab</span>
-    </div>
+    <section id="title">
+      <h1>Powder<br>Day</h1>
+      <p>The last run of the day, from the summit to the village lights.</p>
+      <button id="go" class="big">Drop in</button>
+    </section>
+    <section id="finish" aria-live="polite">
+      <h2>Your line</h2>
+      <p id="story"></p>
+      <div class="row"><button id="again" class="big">Ski it again</button><button id="keep">Keep the picture</button></div>
+    </section>
   </main>
-  <aside id="touch">
-    <div><button data-key="ArrowLeft" aria-label="Left">‹</button><button data-key="ArrowRight" aria-label="Right">›</button></div>
-    <div class="moves">
-      <button data-key="ArrowDown">Brake</button><button data-key="KeyG">Grab</button>
-      <button data-key="ArrowUp">Tuck</button><button data-key="Space">Jump</button>
-    </div>
-  </aside>
+
+  <p id="place" role="status"></p>
+  <p id="hint"></p>
+  <p id="sorry">This browser can't draw the mountain. Try a recent version of Safari, Chrome, Edge or Firefox.</p>
+  <noscript>Powder Day needs JavaScript to draw the mountain.</noscript>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -1,41 +1,48 @@
 # Powder Day
 
-A single-player downhill run through a fictional Japanese ski area. Serve the repository root with `python3 -m http.server 8000` and open `http://localhost:8000/` in a WebGL 2 browser. All models and runtime dependencies are local.
+The last run of the day, from the summit to the village lights. One mountain, one line, about two and a half minutes. A Love of Powder gift.
 
-## Ski the course
+![Powder Day on a laptop and a phone](reports/opus_rebuild_contact_sheet.png)
 
-- Press Space or tap Start run. Use the arrow keys or WASD to steer, tuck and brake. The skis follow the broad bends when you release the edges. Link committed left and right turns to build speed. Braking, riding the boundary or waiting too long breaks the chain.
-- During a run, press F or tap the camera to freeze the skier, clock, sound and spray. Drag across the snow to orbit, and up or down to change elevation. A full screen width turns the camera through 360°. Press F, tap the camera or choose Resume to ski on.
-- Hold Space to preload a jump and release to pop. In the air, hold left or right to spin and G to grab. Stop turning near a full rotation to land cleanly. On touchscreens, use the two steering buttons and the four action buttons together.
-- Steer into the left fork before 360 m for Daily Slalom. Aim between each pair of matching flags. The initial translucent skier sets a reference pace. Finishing all eight gates saves your fastest valid run in this browser. The next run compares each split with that replay. The seed changes at UTC midnight on the next load.
-- Choose the right fork for the terrain park. The two lips launch automatically. Centre the skis over the rail to lock on. A clean landing adds speed. String together a grab, grind and second jump within seven seconds of each other for an additional momentum boost. Holding a grab helps square the skis to the slope at the end of a full spin.
-- Hike higher climbs 18 m in nine seconds. Skip climb takes you directly to the upper start. The clock begins when you ski. The narrow 200 m line joins the normal course at the 136 m mark.
-- Press R or tap the restart arrow to return to the summit. M toggles the procedural soundscape. Audio starts on the first key or pointer gesture.
+You drop in under blue sky, find the rhythm in the bowl, thread the birches while the sun gets low, float off the rollers in the last pink light, then follow the lanterns home. At the bottom the camera turns round so you can see the line you drew. You can keep it as a picture.
 
-## The mountain
+There is no score to chase, no timer and no way to fail. Trees dust you with snow and turn you aside. Let go and the hill still carries you down.
 
-The course and the distant range share a world-space heightfield roughly 12.8 km across. Its grid tightens to two metres along the run. The same triangle heights anchor the forest and dual ski tracks, and keep the orbit camera above the surface. The upper course changes the height of the existing mesh. Distant trees use mipmapped views of the same Blender trees seen up close.
+## Ski it
 
-The snow shader combines a baked terrain horizon, directional shadows, groomed ridges, wind-blown powder and exposed rock. The sky and materials share a sun direction and height-dependent atmospheric extinction. The final pass extracts bright highlights for bloom before applying ACES filmic tone mapping. Slow GPUs can use a smaller render target and fewer close-range trees while skiing.
+| | Keyboard | Phone |
+| --- | --- | --- |
+| Carve | Hold `←` or `→` (or `A` / `D`) | Slide your thumb left or right |
+| Slash | `↓` or `S` | Pull your thumb down |
+| Hop | `Space` or `↑` | Flick up |
+| Back to the top | `R` | Round arrow |
+| Sound | `M` | Speaker |
 
-## Rebuild the artwork
+On a phone the middle of the steering follows your thumb, so changing direction always answers straight away. Sound starts with your first touch or key, and rests when the tab is hidden.
 
-The checked-in glTF binaries contain the skier joints, forest, volcanic rock, race course, park and base buildings. Blender generates shaped cross sections, normals and vertex colours. The first UV set carries per-corner roughness and metalness. The finish shader reserves metalness values above one for warm glass, the mirrored visor and emissive lanterns. With Blender 4.0 and NumPy available to its Python interpreter, run the following from the project root.
+## Run it
 
-```sh
-blender --background --factory-startup --python-exit-code 1 --python tools/generate_glb_assets.py
-```
-
-For a distribution build of Blender using system Python 3.12 without NumPy, install NumPy into an isolated directory and pass it to Blender.
+There is nothing to build. Serve the folder and open it in any browser with WebGL 2.
 
 ```sh
-python3 -m pip install --target /tmp/powder-python numpy==1.26.4
-PYTHONPATH=/tmp/powder-python blender --background --factory-startup --python-use-system-env --python-exit-code 1 --python tools/generate_glb_assets.py
+python3 -m http.server 8000
 ```
 
-The exporter writes uncompressed GLBs. No Draco library is required.
+Everything is local, about 900 KB before compression. The only library is three.js r170, in `vendor/`.
 
-## Verify
+## How it is made
+
+- **The mountain** (`mountain.js`) is one smooth formula. The skis, trees, camera and drawn snow all ask it for the height, so nothing floats or sinks. It falls 587 metres.
+- **The skiing** (`ride.js`) steps 120 times a second. Turning swings the skis, the edges bend your speed round with them, a clean carve keeps its pace and a slash spends it as spray. Lips throw you because the snow really does fall away.
+- **The light** (`light.js`) is a colour script, keyed to how far down you are: bluebird, gold, alpenglow, blue hour. Snow is painted in three tones: cobalt shade, a coloured half-light and warm sun. Every other material uses the same light, so it all belongs together.
+- **The line** (`trail.js`) is real geometry with two cut edges and a raised lip. It stays for the whole run.
+- **The skier** (`skier.js`) is one soft body on springs: ankles, knees and hips that load up, reach and settle, and a scarf that follows.
+- **The sound** (`audio.js`) is all made in the browser: snow under the edge, wind, and a felt piano in D major that plays a little more when your turns link up.
+- **Keeping it smooth** (`pace.js`): if a device falls behind it gets fewer pixels, never fewer trees. If that does not help, it gets its sharpness back.
+
+There are no model files or textures to download. Every shape is modelled in code when the page opens.
+
+## Check it
 
 ```sh
 npm ci
@@ -44,6 +51,14 @@ npm test
 npm run test:browser
 ```
 
-The browser suite drives real-time runs on desktop and mobile, with Chromium's speaker output muted. Set `POWDER_SHOTS` to a temporary directory to capture the WebGL scenes. The tests check wall time, slalom replay, controls, scoring, model requests, overflow, audio modulation, audio output samples, the frozen orbit, resource counts across restarts and browser diagnostics. The suite uses software WebGL. Use a hardware-accelerated browser to measure device frame rate.
+`npm test` skis whole runs without a screen: the slope has no cliffs, the best line is clear of trees, steering answers within a tenth of a second, and no way of playing can strand you.
 
-For live inspection, `window.__POWDER_DEBUG__` exposes the run, course seed, gates, ghost, loaded model names, trail and particle counts. Use `frozen`, `angle`, `clearance` and `settled` to inspect the orbit. Read `frames` for submitted scene frames and `render` for geometry, texture, program and WebGL diagnostics. Its `audio` property reads current gain and filter parameters, an analyser peak and effect counters.
+`npm run test:browser` plays the real page at 1440 × 900 and 390 × 844. It fails on any console error, page error, missing file or WebGL error, and on any frame over 200,000 triangles or 40 draw calls. It uses software rendering, so it takes several minutes and says nothing about frame rate. Measure that on a real device.
+
+To take the pictures again, serve the folder on port 4179 and run `node tools/contact-sheet.mjs`.
+
+`window.__POWDER__` is a small window into the game for the tests: the ride, the sound meters and drawing figures.
+
+## Credits
+
+Saira and Hanken Grotesk are used under the SIL Open Font Licence. Their licences are in `assets/fonts/`. three.js is under the MIT licence.
