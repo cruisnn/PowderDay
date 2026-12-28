@@ -29,6 +29,7 @@ export function villageView(ctx) {
   const el = h("section", { "aria-label": "The village" },
     h("h1.lop-sr", { tabindex: "-1", "data-start": true }, "The village"),
     post("village", "Around the village", head, signs),
+    h("div.corner", null, h("button.tab", { type: "button", "aria-haspopup": "dialog", onclick: () => ctx.open("sky") }, symbol("forecast"), "Sky and snow")),
     h("button.tab.tab--settings", { type: "button", onclick: () => ctx.open("settings") }, symbol("dial"), h("span", null, "Settings")));
 
   off.push(arrowKeys(el, ".sign"));

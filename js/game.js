@@ -109,6 +109,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   }
 
   // ---------- the light ----------
+  let skyPreview;
   let day = 1, hour = BASE_HOUR[save.data.rides % 5], hourWant = hour, hourRate = 0.22;
   const light = (want, rate = 0.22) => { hourWant = want; hourRate = rate; };
 
@@ -202,6 +203,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     pause({ on }) { if (!["lift", "run"].includes(state.phase) || state.paused === !!on) return; state.paused = !!on; keys = {}; bus.emit("pause", { paused: state.paused }); },
     steer({ x }) { if (state.phase === "run") actSteer = -clamp(+x || 0, -1, 1); },
     brake({ on }) { if (state.phase === "run") actBrake = !!on; },
+    previewSky({ sky }) { skyPreview = sky; },
     quality({ level }) { state.quality = (onQuality && onQuality(level)) || (level === "lite" ? "lite" : "full"); }
   };
 
@@ -294,6 +296,8 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     S.phase = state.phase; S.gate = state.gate; S.day = day;
     view.pos[0] = cam.x; view.pos[1] = cam.y; view.pos[2] = cam.z;
     view.yaw = cam.yaw; view.pitch = cam.pitch; view.roll = cam.roll; view.fov = cam.fov;
+    view.sky = fixedHour !== null ? null : skyPreview === undefined ? save.setting("sky") : skyPreview;
+    view.calm = calm();
     view.hour = hour; view.veil = clamp(veil, 0, 1); view.free = mode === "lift";
     return view;
   }

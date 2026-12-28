@@ -62,7 +62,7 @@ export function createWorld(canvas, opts = {}) {
     camera.updateMatrixWorld();
     G.uPix.value = 2 * Math.tan(fov * Math.PI / 360) / pixH;
 
-    const E = atmos.apply(view.hour, time, groundAt);
+    const E = atmos.apply(view.hour, time, groundAt, view.sky, view.calm);
     atmos.light();
     const dt = last ? Math.min(0.1, Math.max(0, time - last)) : 0; last = time;
     for (const q of parts) if (q.update) q.update(S, E, camera, time, dt);

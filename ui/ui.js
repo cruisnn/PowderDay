@@ -7,6 +7,7 @@ import { hudView } from "./views/hud.js";
 import { summitView } from "./views/summit.js";
 import { hutView } from "./views/hut.js";
 import { finishView } from "./views/finish.js";
+import { skyPanel } from "./views/sky.js";
 import { settingsPanel } from "./views/settings.js";
 import { filmsPanel } from "./views/films.js";
 import { sillPanel } from "./views/sill.js";
@@ -22,7 +23,7 @@ const VIEWS = {
   loading: ["title", titleView], title: ["title", titleView], base: ["village", villageView], lift: ["lift", hudView],
   top: ["summit", summitView], gate: ["hut", hutView], run: ["run", hudView], finish: ["finish", finishView]
 };
-const PANELS = { settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel };
+const PANELS = { sky: skyPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel };
 const PLACES = ["lodge", "shelf", "story"]; // village places that open a panel when the camera arrives
 
 export function mountUI(root, game, { content, safety, save }) {
@@ -131,6 +132,7 @@ export function mountUI(root, game, { content, safety, save }) {
     if (state.phase !== "run" && state.phase !== "lift") return;
     const p = e.key === "p" || e.key === "P", esc = e.key === "Escape";
     if (!p && !esc) return;
+    if (panels.some(panel => panel.name === "sky")) return;
     if (panels.length && esc) return; // the panel handles its own Escape
     e.preventDefault();
     game.act("pause", { on: !state.paused });

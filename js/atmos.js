@@ -1,6 +1,7 @@
 // One light system for the whole mountain: the sky you see is the sky that lights the snow,
 // the air between you and a ridge is the same air that fills the valley, and the lamps are real lamps.
 // Everything else in the scene reads its light from the numbers in G.
+import { skyHour, weather } from "./sky.js";
 import * as THREE from "three";
 import { clamp, lerp, smooth, X_HALF, Z_MIN, Z_MAX } from "./land.js";
 
@@ -148,6 +149,7 @@ const SKY_VERT = /* glsl */`
 varying vec3 vDir;
 void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = /* glsl */`
+uniform vec2 uAurora;
 uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uGround; uniform float uSkyI; uniform float uStars; uniform float uBake;
 ${GLSL_UNIFORMS}
 varying vec3 vDir;
@@ -162,6 +164,20 @@ void main() {
 	c += uSunCol * ( 0.011 * m8 + 0.047 * m64 ) * mix( 1.0, 0.35, uBake );
 	if ( uBake < 0.5 ) {
 		c += uSunCol * ( 0.9 * pow( m64, 14.0 ) + 14.0 * smoothstep( 0.99991, 0.99996, dot( d, uSunDir ) ) );
+		// Two curtains along magnetic arcs, lit from their folded lower edges.
+		if ( uAurora.x > 0.0 && up > 0.0 && up < 0.85 ) {
+			float a = atan( d.x, d.z ), t = uAurora.y;
+			for ( int i = 0; i < 2; i++ ) {
+				float k = float( i ), p = a + 1.6 * k + 0.035 * t;
+				float fold = sin( 6.0 * p + 1.1 * sin( 3.0 * p + t * 0.08 ) );
+				float base = 0.145 + 0.14 * k + 0.077 * sin( 3.0 * p ) + 0.047 * fold;
+				float h = up - base;
+				float beam = 0.72 + 0.13 * sin( p * 83.0 + fold * 7.0 ) + 0.15 * sin( p * 171.0 + t * 0.47 );
+				float glow = smoothstep( -0.03, 0.014, h ) * exp( -max( h, 0.0 ) * 10.0 );
+				c += mix( vec3( 0.03, 0.57, 0.72 ), vec3( 0.08, 0.17, 0.52 ), smoothstep( 0.0, 0.14, h ) )
+					* glow * beam * beam * uAurora.x * ( 0.62 + 0.38 * sin( p * 4.0 + t * 0.09 ) );
+			}
+		}
 		if ( uStars > 0.001 && d.y > 0.0 ) {
 			vec3 p = d * 190.0, id = floor( p ), r = h33( id );
 			float tw = 0.75 + 0.25 * sin( uTime * ( 1.5 + r.z * 3.0 ) + r.y * 40.0 );
@@ -178,7 +194,7 @@ export function createAtmos(renderer, scene, camera, opts = {}) {
   for (const k of COLOURS) E[k] = new THREE.Color();
 
   // ----- sky -----
-  const SU = { uZen: { value: E.zen }, uHor: { value: E.hor }, uGround: { value: new THREE.Color() }, uSkyI: { value: 1 }, uStars: { value: 0 }, uBake: { value: 0 } };
+  const SU = { uAurora: { value: new THREE.Vector2() }, uZen: { value: E.zen }, uHor: { value: E.hor }, uGround: { value: new THREE.Color() }, uSkyI: { value: 1 }, uStars: { value: 0 }, uBake: { value: 0 } };
   const skyMat = (bake) => new THREE.ShaderMaterial({ uniforms: { ...G, ...SU, uBake: { value: bake } }, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: !bake, fog: false, toneMapped: false });
   const sky = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), skyMat(0));
   sky.frustumCulled = false; sky.renderOrder = -100; sky.scale.setScalar(5000); scene.add(sky);
@@ -198,12 +214,23 @@ export function createAtmos(renderer, scene, camera, opts = {}) {
   G.uFar.value.z = R;
   const ax = new THREE.Vector3(), ay = new THREE.Vector3(), f = new THREE.Vector3(), fwd = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
-  function apply(J, time, groundAt) {
+  function apply(J, time, groundAt, skySetting, calm) {
+    J = skyHour(skySetting, J);
     let i = 0; while (i < ENV.length - 2 && ENV[i + 1][0] < J) i++;
     const [j0, a] = ENV[i], [j1, b] = ENV[i + 1], t = smooth(j0, j1, J);
     for (const k of COLOURS) E[k].lerpColors(a[k], b[k], t);
     for (const k of NUMBERS) E[k] = lerp(a[k], b[k], t);
     E.fogDen = Math.exp(lerp(Math.log(a.fogDen), Math.log(b.fogDen), t));
+    weather(E, skySetting, calm);
+    if (skySetting && J > 3.93) {
+      // Keep some twilight on the snow, including the unlit stretch above the lamps.
+      const bounce = smooth(3.93, 4.3, J);
+      E.zen.lerp(DUSK.zen, bounce * 0.52);
+      E.hor.lerp(DUSK.hor, bounce * 0.42);
+      E.fog.lerp(DUSK.fog, bounce * 0.6);
+      E.fogSun.lerp(DUSK.fogSun, bounce * 0.6);
+    }
+    SU.uAurora.value.set(E.aurora, calm ? 0 : time);
     E.exposure *= DEV.ex; E.sunI *= DEV.sun; E.amb *= DEV.amb; E.skyI *= DEV.sky;
     E.J = J; E.time = time;
     const el = E.sunEl * Math.PI / 180, dir = G.uSunDir.value;

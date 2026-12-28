@@ -144,12 +144,13 @@ function createSpray(lite, groundAt) {
 const FLAKE_VS = /* glsl */`
 ${HEAD}
 attribute float aSize; attribute float aRnd;
-uniform float uSnow; uniform vec3 uBox; uniform vec3 uWind; uniform vec3 uFlake;
+uniform float uGust; uniform float uSnow; uniform vec3 uBox; uniform vec3 uWind; uniform vec3 uFlake;
 varying float vA; varying vec3 vCol;
 void main() {
 	vec3 p = position * uBox;
 	p.y -= uTime * ( 0.9 + aSize * 0.7 );
 	p.xz += uWind.xz * uTime * ( 0.5 + aRnd );
+	p.x += uGust * ( 3.1 * uTime + 1.8 * sin( uTime * 0.9 ) ) * ( 0.6 + aRnd );
 	p.x += sin( uTime * 0.6 + aRnd * 40.0 ) * 0.4; p.z += cos( uTime * 0.47 + aRnd * 31.0 ) * 0.4;
 	p = mod( p - cameraPosition, uBox ) - uBox * 0.5 + cameraPosition;
 	vec4 mv = viewMatrix * vec4( p, 1.0 );
@@ -222,7 +223,7 @@ const _c = new THREE.Color();
 export function fx(ctx) {
   const lite = !!ctx.lite;
   const spray = createSpray(lite, ctx.groundAt);
-  const flakes = cloud(lite ? 3200 : 9000, [56, 36, 56], FLAKE_VS, FLAKE_FS, { uSnow: { value: 0 }, uWind: { value: new THREE.Vector3(0.9, 0, 0.35) }, uFlake: { value: new THREE.Color() } }, 20);
+  const flakes = cloud(lite ? 3200 : 9000, [56, 36, 56], FLAKE_VS, FLAKE_FS, { uGust: { value: 0 }, uSnow: { value: 0 }, uWind: { value: new THREE.Vector3(0.9, 0, 0.35) }, uFlake: { value: new THREE.Color() } }, 20);
   const dust = cloud(lite ? 500 : 1300, [40, 24, 40], DUST_VS, DUST_FS, { uDust: { value: 0 } }, 21, THREE.AdditiveBlending);
   ctx.scene.add(spray.points, flakes, dust);
   const FU = flakes.material.uniforms, DU = dust.material.uniforms;
@@ -232,6 +233,7 @@ export function fx(ctx) {
     name: "fx", stats: null,
     update(S, E, camera, time, dt) {
       spray.update(pretend === pretend && S.skier ? { skier: { ...S.skier, lean: pretend } } : S, E, dt);
+      FU.uGust.value = E.gust;
       FU.uSnow.value = E.snow; flakes.visible = E.snow > 0.004;
       // a flake is lit by the whole sky, and a little by the sun when there is one
       FU.uFlake.value.copy(E.zen).lerp(E.hor, 0.6).multiplyScalar(E.skyI * E.amb * 1.5).add(_c.copy(E.sunCol).multiplyScalar(E.sunI * 0.12));

@@ -36,6 +36,7 @@ export function settingsPanel(ctx, { paused } = {}) {
     punch("Motion", [["auto", "Auto"], ["reduced", "Calm"], ["full", "Full"]], save.setting("motion"), (v) => save.setting("motion", v), "Auto follows your device. Calm swaps movement for a fade."),
     punch("Personal ghost", [["ride", "Skier"], ["splits", "Gap"], ["off", "Off"]], save.setting("ghost") || "ride", v => save.setting("ghost", v), "Race your fastest recorded line or just show the time gap. Off stops recording. Changes apply from the next run."),
     punch("Picture quality", [["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], save.setting("quality"), (v) => { save.setting("quality", v); game.act("quality", { level: v }); }, "Lite is kinder to older devices."),
+    h("button.lop-btn.lop-btn--dark", { type: "button", "aria-haspopup": "dialog", onclick: () => ctx.open("sky") }, symbol("forecast"), "Sky and snow"),
     h("div.backside-end", null,
       canLeave ? h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => game.act("home") }, "Back to the village") : null, ask));
   return view;
