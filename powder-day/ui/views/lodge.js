@@ -1,0 +1,159 @@
+import { h, num } from "../parts/dom.js";
+import { symbol } from "../parts/symbols.js";
+import { firstHeading } from "../parts/sheet.js";
+import { thumb } from "./films.js";
+
+const friends = [
+  ["Kenta", "It snowed all night. My tracks from yesterday have completely gone.", "That’s Hokkaido for you. I’m heading for the birch glades after breakfast.", "See the snow report", "board"],
+  ["Sora", "Have you seen Blaize’s latest film? It’s up on the board.", "I came over to check the snow report and ended up watching the whole thing.", "Browse the films", "board"],
+  ["Mina", "I’ve got time for one more lap before lunch. Want to join me?", "Grab your gear outside. I’ll meet you at the chair.", "Head to the square", "door"],
+  ["Haru", "See that row by the window? One shot glass from every mountain.", "I like the ones that tell you where they came from before you read the name.", "See the glasses", "sill"]
+];
+const button = (label, onclick, cls = "lop-btn") => h("button." + cls, { type: "button", onclick }, label);
+
+function thumbstick(game) {
+  const grip = h("span"), pad = h("div.walk-pad", { "aria-hidden": "true" }, grip);
+  let pointer = null;
+  function move(e) {
+    if (pointer !== e.pointerId) return;
+    const r = pad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const limit = r.width * .31, scale = Math.max(limit, Math.hypot(x,y));
+    grip.style.transform = "translate(" + x * limit / scale + "px," + y * limit / scale + "px)";
+    game.act("walk", { x: x / scale, y: -y / scale });
+  }
+  pad.onpointerdown = e => {
+    if (pointer !== null) return;
+    pad.setPointerCapture(e.pointerId); pointer = e.pointerId; move(e);
+  };
+  pad.onpointermove = move;
+  pad.onlostpointercapture = e => {
+    if (pointer !== e.pointerId) return;
+    pointer = null; grip.style.transform = ""; game.act("walk");
+  };
+  return pad;
+}
+
+export function lodgeView(ctx, { phase }) {
+  const { game } = ctx, indoor = phase === "lodge", state = game.state;
+  const go = id => game.act("interact", { id });
+  const prompt = button("", () => go(), "walk-prompt");
+  const showPrompt = p => {
+    prompt.hidden = !p;
+    if (p) prompt.replaceChildren(p.label, h("kbd", null, "E"));
+  };
+  showPrompt(state.walk.near);
+  const heading = h("h1.lop-sign", { tabindex: "-1" }, indoor ? "The Lodge" : "Village Square");
+  const status = h("span.walk-status", null, "Boots");
+  const quick = (id,label,primary = false) => button(label, () => go(id), primary ? "walk-next" : "walk-link");
+  const people = h("div.walk-friends", { hidden: true }, friends.map(([name],i) => quick("npc" + i,name)));
+  const talk = button("Talk", () => {
+    people.hidden = !people.hidden;
+    talk.setAttribute("aria-expanded", String(!people.hidden));
+  }, "walk-link");
+  talk.setAttribute("aria-expanded","false");
+  const el = h("section.walk-view", { "aria-label": heading.textContent },
+    h("header.walk-head", null, heading, status),
+    h("div.walk-tools", null,
+      button("Village Signpost", () => game.act("village"), "tab"),
+      h("button.tab", { type:"button", "aria-label":"Settings", onclick: () => ctx.open("settings") }, symbol("dial"))),
+    prompt, thumbstick(game),
+    h("div.walk-bottom", null,
+      h("p.walk-hint", null, "WASD / arrows to walk   ·   Drag or Q / E to look"),
+      people,
+      h("nav.walk-links", { "aria-label": "Quick visits" },
+        quick("board","Notice Board"), indoor ? quick("sill","Shot Glasses") : quick("rack","Ski Rack"),
+        indoor ? talk : quick("door","Lodge Door"),
+        indoor ? quick("door","Exit Door",true) : quick("lift","Catch Chairlift",true))));
+  const show = id => {
+    if (state.phase !== phase) return;
+    el.hidden = !!id;
+    if (!id) return;
+    people.hidden = true; talk.setAttribute("aria-expanded","false");
+    ctx.open("inspect", { id, onClosed: reason => {
+      if (reason !== "phase" && state.phase === phase && state.inspect === id) game.act("back");
+    } });
+  };
+  const off = [game.on("prompt",showPrompt), game.on("inspect",show),
+    game.on("clip", on => status.textContent = on ? "Clipped in" : "Boots")];
+  if (state.inspect) show(state.inspect);
+  return { el, focus: () => heading.focus({ preventScroll: true }), destroy: () => off.forEach(f => f()) };
+}
+
+function board(ctx) {
+  const { DAILY_REPORT: r, FILMS, LINKS } = ctx.content;
+  const films = h("div.notice-films");
+  for (const f of FILMS) {
+    const screen = h("div.notice-screen");
+    const play = () => {
+      const frame = h("iframe", { title: f.title, src: f.embed, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy:"strict-origin-when-cross-origin" });
+      screen.replaceChildren(frame); frame.focus();
+    };
+    const poster = button([thumb(f,"notice-thumb",true),symbol("play"),h("span",null,f.length)],play,"notice-play");
+    poster.setAttribute("aria-label","Play " + f.title);
+    screen.append(poster);
+    films.append(h("article", null, screen, button(f.title, play, "notice-title"), h("a", { href:f.url, target:"_blank", rel:"noopener noreferrer" }, "YouTube ↗")));
+  }
+  const stats = [["New snow",r.newSnowCm + " cm"],["Base",r.baseCm + " cm"],["Air",r.temperatureC + "°C"],["Wind",r.wind]];
+  return h("div.notice-content",null,
+    h("section.notice-weather",null,
+      h("h3",null,"Daily Snow Report"), h("p",null,r.date, r.sample ? " · Fictional sample" : ""),
+      h("dl",null,stats.map(([key,value]) => h("div",null,h("dt",null,key),h("dd.lop-num",null,value)))),
+      h("p",null,h("strong",null,"Avalanche note. "),r.avalanche),
+      h("small",null,r.slot)),
+    h("h3",null,"Blaize Kelly’s films"),h("p",null,FILMS[0].credit),
+    h("nav.notice-channels",null,["instagram","youtube","linktree"].map(key => h("a",{ href:LINKS[key].url,target:"_blank",rel:"noopener noreferrer" },LINKS[key].label," ↗"))),
+    films);
+}
+
+function sill(ctx) {
+  const { content, save } = ctx, all = [content.TROPHY.home, ...content.RESORTS];
+  const detail = h("section.glass-detail", { "aria-live":"polite" });
+  const rail = h("div.glass-rail", { role:"group","aria-label":"Mountains" });
+  const art = g => h("img", { src:ctx.glasses(g.id + ".webp"),alt:"",width:90,height:120,draggable:"false" });
+  const select = g => {
+    for (const el of rail.children) {
+      el.setAttribute("aria-pressed",String(el.dataset.id === g.id));
+      el.classList.toggle("collected",save.hasGlass(el.dataset.id));
+    }
+    const has = save.hasGlass(g.id);
+    const toggle = button(has ? "Remove from sill" : "Add to sill", () => {
+      save.toggleGlass(g.id); select(g); detail.querySelector("button").focus({ preventScroll:true });
+    });
+    detail.replaceChildren(art(g), h("div",null,h("h3",null,g.name),
+      h("p",null,g.where,g.high ? " · " + num(g.high) + " m" : ""),
+      h("p",null,g.id === "home" ? content.TROPHY.story.join(" ") : g.note)),
+      h("div",null,toggle,h("small",null,all.filter(x => save.hasGlass(x.id)).length + " of " + all.length + " on the sill")));
+  };
+  all.forEach(g => {
+    const b = button([art(g),g.name], () => select(g), "glass-pick");
+    b.dataset.id = g.id; rail.append(b);
+  });
+  const along = n => rail.scrollBy({ left:n * rail.clientWidth * .77, behavior:ctx.calm() ? "auto" : "smooth" });
+  select(all[0]);
+  const prev = button(symbol("left"),()=>along(-1),"rail-arrow"), next = button(symbol("right"),()=>along(1),"rail-arrow");
+  prev.setAttribute("aria-label","Previous glasses"); next.setAttribute("aria-label","More glasses");
+  return h("div",null,detail,h("div.glass-row",null,prev,rail,next));
+}
+
+export function inspectPanel(ctx, { id }) {
+  const { game } = ctx;
+  const npc = friends[Number(id.slice(3))];
+  const title = id === "board" ? "Notice Board" : id === "sill" ? "Shot Glasses" : id === "rack" ? "Ski & Snowboard Rack" : npc[0];
+  const view = { label:title, small:true };
+  const back = button("Step Back", () => view.close(), "step-back");
+  let body;
+  if (id === "board") body = board(ctx);
+  else if (id === "sill") body = sill(ctx);
+  else if (id === "rack") {
+    const clip = button("", () => game.act("clip"));
+    const update = on => clip.textContent = on ? "Unclip Boots" : "Clip In";
+    update(game.state.walk.clipped); view.destroy = game.on("clip",update);
+    body = h("div.rack-actions",null,clip,
+      button("Swap Gear / Colours", () => { game.act("gear"); ctx.open("square",{ swap:true }); }, "lop-btn.lop-btn--quiet"));
+  } else {
+    body = h("div.friend-lines", null, h("p",null,npc[1]), h("p",null,npc[2]),
+      button(npc[3], () => { view.close(true); game.act("interact", { id:npc[4] }); }));
+  }
+  view.el = h("div.inspect-card", { "data-kind":id }, h("header",null,firstHeading("h2","lop-title",title),back),body);
+  return view;
+}

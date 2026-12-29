@@ -1,0 +1,17 @@
+/* Both the gate and the village use this list. Keep the reminder outside the scrolling pages. */
+.training-reminder { color: white; font: 600 1rem/1.4 var(--text); text-wrap: pretty; }
+.resource-list { overflow: auto; overscroll-behavior: contain; background: var(--morning-snow); color: var(--hokkaido-night); --focus: var(--ink); font: 400 1rem/1.4 var(--text); }
+.resource-list summary { padding: .85rem 1rem; font-weight: 700; cursor: pointer; background: var(--birch-frost); border-bottom: 1px solid var(--frost-line); }
+.resource-list details[open] summary { background: var(--ink); color: white; }
+.resource-list h3, .resource-list details > p { padding: .75rem 1rem; }
+.resource-list h3 { font: 700 1.2rem/1.2 var(--display); }
+.resource-list ul { list-style: none; padding-inline: 1rem; }
+.resource-list li { padding-block: .65rem; border-top: 1px solid var(--frost-line); }
+.resource-list a { color: var(--ink); font-weight: 700; text-decoration-color: var(--glacier-bluebird); text-underline-offset: 3px; }
+.resource-list small { margin-left: .5rem; color: var(--alpine-slate); font-size: .875rem; }
+.resource-list li p { margin-top: .35rem; }
+@media (max-width: 40rem) {
+  .training-reminder, .resource-list { font-size: .9rem; line-height: 1.32; }
+  .resource-list summary { padding: .75rem; }
+  .resource-list h3 { font-size: 1rem; padding: .6rem .75rem; }
+}
