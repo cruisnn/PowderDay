@@ -106,6 +106,15 @@ export const axisX = (z) => {
 export const runMid = (z) => axisX(z) + 6;
 export const runHalf = (z) => lerp(24, 13, smooth(520, 720, z));
 
+// One surveyed corridor for the mountain grid, rider, dressing and finish.
+// Ease out beside the chair, then return towards the piste past the last tower.
+export const PARK = { half: 31, top: 112, startZ: 117, end: 1068, finish: 1092, stop: 1128 };
+export const CORRAL = 24;
+export const parkX = (z) => -121 - 10 * smooth(145, 320, z) + 7 * smooth(510, 720, z) + 20 * smooth(910, 1110, z);
+PARK.x = parkX(PARK.top);
+export const parkHalf = (z) => lerp(PARK.half, CORRAL, smooth(PARK.end - 36, PARK.finish, z));
+export const parkSpan = (z) => smooth(PARK.top - 46, PARK.top - 6, z) * (1 - smooth(PARK.finish + 8, PARK.stop + 110, z));
+
 // The old summit survives only as its lowest skirt on the skied side, which is all of it anybody skis or stands on.
 const cone = (u) => Math.pow(u, 1.7) * 0.72 + Math.pow(u, 5) * 0.28;
 function skirt(x, z, cx, cz, H, R, stretch) {
@@ -268,6 +277,11 @@ function piste(x, z) {
   return base(z);
 }
 function wild(x, z) {
+  // Leave a grid cell beyond the rideable edge before blending the cut
+  // back into the mountain. Even the outermost floor triangles stay level.
+  const edge = Math.abs(x - parkX(z)) - parkHalf(z) - 2;
+  const bench = smooth(54, 92, z) * (1 - smooth(1140, 1240, z)) * (1 - smooth(6, 24, edge));
+  if (bench === 1) return base(z);
   const ax = Math.abs(x - axisX(z));
   const open = x > axisX(z);
   let y = open ? round(x, z) : base(z);
@@ -280,7 +294,8 @@ function wild(x, z) {
   y += rollers * (1 - inVillage) * smooth(-80, 150, z + 60);
   y += (fbm(x / 60, z / 60, 2) - 0.45) * 1.2 * inVillage;                 // the village is not perfectly flat
   // the baked wear belongs to the old bowl: it is kept on the lift's side, and left off the new face and the new peaks
-  const natural = massif(x, z, ax, y) + crown(x, z) + reliefAt(x, z) * (1 - smooth(-60, 60, x - axisX(z))) * smooth(-200, -60, z);
+  const raw = massif(x, z, ax, y) + crown(x, z) + reliefAt(x, z) * (1 - smooth(-60, 60, x - axisX(z))) * smooth(-200, -60, z);
+  const natural = bench ? lerp(raw, base(z), bench) : raw;
   if (z < 105 || z > 1435 || ax > 55) return natural;
   const on = smooth(105, 180, z) * (1 - smooth(1375, 1435, z)) * (1 - smooth(runHalf(z) + 1, runHalf(z) + 21, Math.abs(x - runMid(z))));
   return on ? lerp(natural, piste(x, z), on) : natural;
@@ -346,9 +361,10 @@ export const pathTurn = (z) => Math.sin(pathPhase(z)) * smooth(RUN_Z0, RUN_Z0 + 
 export const LIFT = (() => {
   const bottom = { x: -88, z: 1438 }, top = { x: BENCH.x, z: BENCH.z };
   const at = (u) => ({ x: lerp(bottom.x, top.x, u), z: lerp(bottom.z, top.z, u) });
-  // Move two spans away from the wallride and the corner hip.
+  // Keep the lower support beyond the park merge and the others off the crossings.
   const us = [0];
   for (let k = 1; k <= 9; k++) us.push(k / 10);
+  us[2] = (bottom.z - 1175) / (bottom.z - top.z);
   us[3] = (bottom.z - 945) / (bottom.z - top.z);
   us[6] = (bottom.z - 624) / (bottom.z - top.z);
   us.push(0.96, 1);

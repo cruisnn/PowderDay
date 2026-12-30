@@ -27,8 +27,8 @@ const GRIP = Object.keys(SNOW.corduroy);
 const DRAG = 0.0050, TUCK = 0.0036;   // the air on a skier standing tall, and folded up small
 const SPRING = 2.1;       // metres a second a full carve gives back when the edge lets go
 // A pop is legs, not an engine: metres a second straight up, and never any faster forward. LIP is less because the lip itself is already throwing you
-const POP = 1.6, SPRUNG = 1.5;   // from a quick pop off flat snow, and how much more a full crouch gives
-const LIP = 0.5, LIP_SPRUNG = 1.1;   // the same off the lip of a jump
+const POP = 1.62, SPRUNG = 1.38;   // from a quick pop off flat snow, and how much more a full crouch gives
+const LIP = 0.35, LIP_SPRUNG = 0.65;   // the same off the lip of a jump
 const FALL = 11.2, HEAVY = 7.5;   // on the course: how hard you can come down and stay up, and where it starts to cost you
 const TIPPED = 62 * Math.PI / 180;   // how far from straight you can land
 const WALL = 0.3;         // away from a lip that was built to throw you, how steeply a bank or the side of a kicker can, over and above the way the hill falls: metres up for each metre along
@@ -45,7 +45,7 @@ const TIGHT = 0.6, TIGHT_V = 17;   // and how near, and how fast you have to be 
 const PRESS = 0.25, ROLL = 5.4, HELD = 0.35;
 const CATCH_V = 18, CATCH_T = 0.42;    // the speed at which spinning back against yourself can catch an edge, and how long you have to ease off
 // Jumping off steel: metres a second up, how much a crouch adds, how far steer sends you to the side, and how long the steel leaves you alone
-const OUT = 3.2, OUT_SPRUNG = 0.8, KICK = 0.14, COOL = 0.26;
+const OUT = 1.85, OUT_SPRUNG = 0.55, KICK = 0.10, COOL = 0.28;
 const SIDEWAYS = 0.65;    // radians across the steel before it counts as a slide and not a 50-50
 const _w = { over: 0, back: 0, soft: 0 }, _b = { back: 0, soft: 0 }, _zn = { v: 0, help: false }, _sn = { type: "corduroy", ice: 0, powder: 0, compacted: 0, bump: 0 };
 
@@ -189,7 +189,7 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
   function left(sx, sz) { const fall = k.vy - k.vh * (groundAt(k.x + sx * 12, k.z + sz * 12) - groundAt(k.x, k.z)) / 12; return (fall + Math.sqrt(fall * fall + 2 * GRAV * k.high)) / GRAV; }
   // the way the run you are on goes, or the short cut you have taken. The skis take a moment to come round, longer in powder, so it looks
   // that far ahead and hands off you stay in the middle of the bend
-  const lead = () => { const cut = laneAt(k.on, k.x, k.z), off = RUNS[k.on].off, z = k.z + k.v * (1 / (TURN * feel.bite) + 1 / feel.snap + 1 / feel.hold); return Math.atan(cut ? cut.m : (off(z + 3) - off(z - 3)) / 6); };
+  const lead = () => { const cut = laneAt(k.on, k.x, k.z), off = RUNS[k.on].off, ahead = k.on === "park" ? 0.22 : (1 / (TURN * feel.bite) + 1 / feel.snap + 1 / feel.hold), z = k.z + k.v * ahead; return Math.atan(cut ? cut.m : (off(z + 3) - off(z - 3)) / 6); };
   const point = (a) => { k.a = way = a; turn = 0; };
 
   function obstacles(list) {
@@ -356,11 +356,12 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       // you roll the skis onto their edges, the edges bite, and the bite brings you round: the further over, the tighter the turn
       edge += ((buttering ? steer * 0.45 : steer) - edge) * Math.min(1, dt * feel.roll);
       let want = hill + edge * (0.8 + 0.2 * Math.abs(edge)) * SWING * (tuck ? 0.6 : 1);
+      if (k.on === "park" && Math.abs(edge) > 0.08) want = hill * 0.42 + edge * (0.92 + 0.18 * Math.abs(edge)) * SWING * (tuck ? 0.6 : 1);
       // up on a bank the snow itself turns you: the higher you ride, the harder it brings you back down to the run
       // The banks between one run and the next do it too, until you steer up and over
       bounds(k.run, k.x, k.z, _w);
       let up = _w.soft, back = _w.back;
-      if (!up) { bankAt(k.on, k.x, k.z, _b); back = _b.back; up = _b.soft * (1 - smooth(0.1, 0.4, -steer * back)); }
+      if (!up) { bankAt(k.on, k.x, k.z, _b); back = _b.back; up = _b.soft * (1 - smooth(0.1, 0.4, -steer * back)); if (k.on === "park" && Math.abs(steer) > 0.08) up *= 0.22; }
       home = up > 0 && (want - hill) * back < 0.35 ? smooth(0, 0.9, up) : 0;
       if (home) want = lerp(want, hill + back * 0.35, home);
       want = clamp(want, -1.35, 1.35);
@@ -416,12 +417,12 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       k.check = false;
       const set = !k.done && zoneAt(k.x, k.z, _zn).v > 0;
       if (set) {
-        const d = k.v - _zn.v - (tuck ? 1.2 : 0);
-        if (d > 0) { acc -= Math.min(7, 0.4 + d * 2.5); k.check = d > 0.8; }
+        const d = k.v - _zn.v - (tuck ? 0.6 : 0);
+        if (d > 0) { acc -= Math.min(9.5, 0.8 + d * 3.2); k.check = d > 0.8; }
         else if (d < -0.2 && _zn.help && !brake && k.stun <= 0) acc += Math.min(3.6, -d * 2);
       }
       // full flow: everything runs
-      if (k.hot && !set && !brake && k.v < 34) acc += 2.4;
+      if (k.hot && !set && !brake && k.v < 34) acc += inPark(k.x, k.z) ? 1.2 : 2.4;
       // brake and steer together in deep snow is a slash: the tails wash round, the snow goes up, and you keep most of your speed
       const slash = brake && Math.abs(steer) > 0.5 && k.deep > 0.5 && k.v > 7 && !k.done && !buttering && !rail;
       k.slash += ((slash ? Math.sign(steer) : 0) - k.slash) * Math.min(1, dt * 9);
@@ -447,7 +448,7 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
         if (jumped) {
           // Off the steel: up, and away to the side you are steering. Hands off, you still drift clear of it, so you come down beside it and not back on top
           const side = Math.abs(steer) > 0.25 ? 0 : Math.sign(k.spin) || (k.x < lineX(rail, k.z) ? -1 : 1);
-          k.vy = Math.max(k.vy, 0) + OUT + OUT_SPRUNG * popP;
+          k.vy = Math.max(k.vy * 0.35, -0.35) + OUT + OUT_SPRUNG * popP;
           k.a += steer * KICK; way = k.a + side * clamp((rail.hw + 0.55) / (Math.max(vh, 4) * 0.8), 0, KICK);
           railCool = COOL; off = rail;
         } else k.vy = given + (nose ? 0.4 : 0) + (J && J.bend !== 0 ? LIP + LIP_SPRUNG * popP : (POP + SPRUNG * popP) * lerp(0.8, 1, smooth(2, 10, k.v)));

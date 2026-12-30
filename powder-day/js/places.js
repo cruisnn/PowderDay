@@ -3,7 +3,7 @@
 // Facing downhill (+z), +x is the rider's left. A yaw of a turns a model's own +z to (sin a, cos a).
 import { clamp, smooth, fbm, LIFT } from "./land.js";
 import { mid, groomedHalf, RUNS, GATE, FINISH, ROPE_OFF, GATE_Z } from "./course.js";
-import { DROP, JUMPS, SPINE, STAGE, inPark, parkSpan } from "./park.js";
+import { DROP, JUMPS, SPINE, STAGE, inPark, parkSpan, parkX, halfAt } from "./park.js";
 
 // ---------- the lift line ----------
 const ldx = LIFT.top.x - LIFT.bottom.x, ldz = LIFT.top.z - LIFT.bottom.z;
@@ -60,7 +60,10 @@ for (let z = 140; z <= 1330; z += 38) {
 
 // --- the slopestyle course: flags at the corners of the start deck and at every lip. The steel and the contest dressing are parkscene.js ---
 for (const s of [-1, 1]) put("park_flag", DROP.x + s * (DROP.half - 0.6), DROP.edge - 0.6, 0, { zone: "park", sink: 0 });
-for (const J of [...JUMPS, SPINE]) for (const s of [-1, 1]) put("park_flag", J.x + s * (J.wK / 2 + 0.9), J.lip - 0.4, 0, { zone: "park", sink: 0 });
+for (const J of [...JUMPS, SPINE]) for (const d of [-J.right - 0.8, J.left + 0.8]) {
+  const z = J.lipAt(d) - 0.35;
+  put("park_flag", J.mid(z) + d, z, 0, { zone: "park", sink: 0 });
+}
 
 // --- the finish ---
 put("sign_post", 6.5, 1398, 0, { key: "sign-finish" });
@@ -112,6 +115,7 @@ put("lamp_post", AVENUE(1650) - 9.2, 1650, AVENUE_YAW, { zone: "road" });
 export const ROCKS = [];
 function outcrop(run, z, offset, r) {
   const axis = run === "gate" ? RUNS.gate.centre(z) : LIFT.at((LIFT.bottom.z - z) / (LIFT.bottom.z - LIFT.top.z)).x;
+  if (run === "lift" && Math.abs(axis + offset - parkX(z)) <= halfAt(z) + 18 + r) return;
   const rock = put("snow_stake", axis + offset, z, z * 0.37, {
     kind: "rock", run, zone: "basalt", solid: true, sink: 4, r, high: 1.35 * r
   });

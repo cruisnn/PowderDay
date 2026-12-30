@@ -8,8 +8,8 @@ import { RUNS } from "./course.js";
 // ---------- jumps ----------
 // high: metres from the hill to the lip. ramp: metres of ramp. wide: across the lip. The ramp curves up, so the snow throws you.
 const KINDS = {
-  cliff: { high: 3.8, ramp: 19, wide: 8, bend: 1.45, tail: 1.8 },
-  drop: { high: 2.6, ramp: 14, wide: 6, bend: 1.6, tail: 1.5 },
+  cliff: { high: 3.8, ramp: 19, wide: 8, bend: 1.45, tail: 2.8 },
+  drop: { high: 2.6, ramp: 14, wide: 6, bend: 1.6, tail: 2.4 },
   lip: { high: 1.5, ramp: 7.5, wide: 8, bend: 1.7, tail: 2.2 },           // a wind lip: soft, wide, in the powder
   side: { high: 0.95, ramp: 9.5, wide: 6, bend: 0, tail: 8.5 },           // a natural wind-drifted swell on the bank beside the piste
   pillow: { high: 1.65, ramp: 6.5, wide: 4.5, bend: 1.5, tail: 1.6 }       // a boulder or a stump with a metre of snow on its head
@@ -25,7 +25,6 @@ const JUMPS = [
   ["gate", "pillow", 990, 6], ["gate", "cliff", 1036, -12], ["gate", "lip", 1078, 0],
   ["gate", "drop", 1146, 10],
   ["gate", "pillow", 728, -11], ["gate", "pillow", 848, -12], ["gate", "pillow", 1100, -10],
-  ["lift", "drop", 351, -1], ["lift", "cliff", 402, 1], ["lift", "drop", 517, 2],
   ["groomed", "side", 232, -27], ["groomed", "side", 318, -27],
   ["groomed", "side", 876, 15.5], ["groomed", "side", 1168, 15.5]
 ];

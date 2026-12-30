@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line, pair } from "./assets.js";
-import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, WAVES, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
+import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, steelTop, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
 import { rightEdge, bankRoom } from "./course.js";
 import { TOKENS } from "../../shared/content.js";
 
@@ -125,7 +125,7 @@ export function course(ctx) {
     // ---------- the steel ----------
     for (const j of JIBS) {
       const n = Math.max(2, Math.round(j.len / 0.25)), P = [];
-      for (let i = 0; i <= n; i++) { const s = j.len * i / n, x = lineX(j, j.z + s), g = G(x, j.z + s); P.push([x, g + Math.max(0, j.top(s) - j.ramp(s)), j.z + s, g]); }
+      for (let i = 0; i <= n; i++) { const s = j.len * i / n, x = lineX(j, j.z + s), g = G(x, j.z + s); P.push([x, g + steelTop(j, j.z + s), j.z + s, g]); }
       // where it bends: straight lengths are one piece
       const K = [0];
       for (let i = 1; i < n; i++) if (Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
@@ -136,9 +136,9 @@ export function course(ctx) {
         const dz = j.len / j.stairs, w = 3.35;
         for (let k = 0; k < j.stairs; k++) {
           const z = j.z + k * dz, x = lineX(j, z), x1 = lineX(j, z + dz);
-          const y = G(x, z) + 0.12, bottom = G(x1, z + dz) - 0.2;
+          const y = G(x, z), bottom = G(x1, z + dz);
           const left = [x1 - w, y, z + dz], right = [x1 + w, y, z + dz];
-          M.quad("paint", [x - w, y, z], left, right, [x + w, y, z], k % 2 ? C.frost : C.snow);
+          M.quad("paint", [x - w, y, z], left, right, [x + w, y, z], k % 2 ? "#b8c0c7" : "#a5b0ba");
           M.quad("paint", [x1 - w, bottom, z + dz], [x1 + w, bottom, z + dz], right, left, C.slate);
           M.bar("steel", left, right, 0.047, 0.045, C.alu);
         }
@@ -176,26 +176,9 @@ export function course(ctx) {
         const legs = Math.max(2, Math.round(j.len / 1.5));
         for (let i = 0; i <= legs; i++) {
           const p = P[Math.round(lerp(1, n - 1, i / legs))];
-          if (p[1] - p[3] > 0.12) M.bar("paint", [p[0], p[3] - 0.3, p[2]], [p[0], p[1] - 2 * r, p[2]], 0.07, 0.07, C.night);
+          if (p[1] - p[3] > 0.12) M.bar("paint", [p[0], p[3] - 0.3, p[2]], [p[0], p[1] - 2 * r, p[2]], 0.12, 0.12, C.slate);
         }
       }
-    }
-
-    // Snow rises onto the wall. Lean the timber back from the coping
-    // and follow the same curve as the rideable transition below it.
-    const wall = WAVES.find((v) => v.kind === "wallride");
-    const boardEdge = (z, h) => {
-      const x = wall.mid(z);
-      return [x - 0.4 * h, G(x, z) + h, z];
-    };
-    for (let i = -24; i < 24; i++) {
-      const z = wall.z + i * 0.5;
-      const a = boardEdge(z, -0.25), b = boardEdge(z + 0.495, -0.25);
-      const c = boardEdge(z + 0.495, 1.42), d = boardEdge(z, 1.42);
-      M.quad("paint", b, a, d, c, i % 2 ? "#996040" : "#b87f54");
-      M.quad("paint", a, b, c, d, C.night);
-      M.tube("steel", d, c, 0.086, C.steel, 8);
-      if (i % 4 === 0) M.bar("steel", a, d, 0.09, 0.09, C.slate);
     }
 
     // ---------- the dye: blue lines on every lip, knuckle and landing, so the snow can be read in flat light ----------
@@ -219,29 +202,33 @@ export function course(ctx) {
     };
     across(DROP.half - 1, DROP.edge - 0.35);
     for (const J of [...JUMPS, SPINE]) {
-      across(J.halfAt(J.lip - 0.3) - 0.25, J.lip - 0.3, 0.2, J.mid);
-      across(J.halfAt(J.knuckleZ) - 0.4, J.knuckleZ, 0.2, J.mid);
-      for (const s of [-1, 1]) {
-        along((z) => J.mid(z) + s * (J.halfAt(z) - 0.25), J.kick, J.lip - 0.4);
-        along((z) => J.mid(z) + s * (J.halfAt(z) - 0.6), J.land0, J.land1, 0.14, 1.5);
+      const lip = [], knuckle = [];
+      for (let i = 0; i <= 100; i++) {
+        const d = lerp(-J.right + 0.2, J.left - 0.2, i / 100);
+        const z = J.lipAt(d) - 0.32;
+        lip.push([J.mid(z) + d, z]);
+        const u = lerp(-J.width(-1, J.knuckleZ) + 0.4, J.width(1, J.knuckleZ) - 0.4, i / 100);
+        const k = J.knuckleZ + J.shift(u);
+        knuckle.push([J.mid(k) + u, k]);
+      }
+      stripe(lip, J === SPINE ? 0.36 : 0.24);
+      stripe(knuckle, 0.21);
+      for (const sign of [-1, 1]) {
+        const d = sign < 0 ? -J.right + 0.25 : J.left - 0.25;
+        along((z) => J.mid(z) + d, J.kick, J.lipAt(d) - 0.35, 0.16);
+        along((z) => J.mid(z) + sign * (J.width(sign, z) - 0.6), J.land0, J.land1, 0.16, 1.5);
+      }
+      if (J !== SPINE) {
+        const split = J.wK / 2;
+        along((z) => J.mid(z) + split, J.kick - 6, J.lipAt(split) - 0.35, 0.17, 1.5);
+      }
+      // A pair of angled approach marks points towards the wide side landing.
+      for (const d of [-1.8, 1.8]) {
+        const x = J === SPINE ? 0 : J.wK / 2 + 4;
+        along((z) => J.mid(z) + x + d + 0.31 * (z - J.kick), J.kick - 9, J.kick, 0.18, 1.35);
       }
     }
-    along(SPINE.mid, SPINE.kick, SPINE.land0, 0.24);
-    for (const v of WAVES) {
-      if (v.kind === "wallride") {
-        along(v.mid, v.z - 12, v.z + 12, 0.2);
-        continue;
-      }
-      for (const dz of [0, v.long * 0.55]) {
-        const path = [];
-        for (let i = -18; i <= 18; i++) {
-          const dx = v.wide * i / 32, z = v.z + v.skew * dx + dz;
-          path.push([v.mid(z) + dx, z]);
-        }
-        stripe(path, dz ? 0.14 : 0.23, dz ? C.cyan : C.blue);
-      }
-    }
-    for (const j of JIBS) across(1, j.z - j.gap - 0.3, 0.13, j.mid);
+    for (const j of JIBS) if (j.kind !== "hubba") across(j.stairs ? 3.3 : j.wide, j.z - 0.32, 0.17, j.mid);
     for (const dir of [-1, 1]) {
       along((z) => parkX(z) + dir * (1.5 + 0.24 * (z - 128)), 128, 162, 0.19, 2);
     }
@@ -400,7 +387,7 @@ export function course(ctx) {
     // All three bilingual plaques share an atlas in the same draw call.
     const labels = [
       [168, "Street stairs", "\u30b9\u30c6\u30a2"],
-      [435, "Giant spine", "\u30b9\u30d1\u30a4\u30f3"],
+      [SPINE.lip - 60, "Giant Quarter-Hip", "\u30b8\u30e3\u30a4\u30a2\u30f3\u30c8\u30d2\u30c3\u30d7"],
       [650, "A-frame", "A\u30d5\u30ec\u30fc\u30e0"]
     ];
     const atlas = board(4, 3, (g, W, H) => {

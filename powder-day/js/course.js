@@ -37,7 +37,7 @@ export const RUNS = {
 for (const r of Object.values(RUNS)) r.start.x = r.centre(r.start.z);
 // Hands off, follow the air line from the split and the expert chute through the glade.
 RUNS.groomed.off = mid;
-RUNS.park.off = (z) => parkX(z) + 11 * smooth(PARK.top + 14, 164, z);
+RUNS.park.off = parkX;
 RUNS.gate.off = RUNS.gate.centre;
 // where a run ends
 export const finishZ = (run) => RUNS[run].finish || FINISH_Z;
@@ -95,7 +95,9 @@ export function roomAt(x, z) {
 // metres of bank above the hill's own snow (below it in the gully)
 export function shoulder(x, z) {
   if (z < 104 || z > 1335) return 0;
-  const l = x - leftEdge(z), q = innerEdge(z) - x, side = l > q ? 1 : -1, c = side > 0 ? l : q;
+  // Fade the piste bank in place. Interpolating its position across the
+  // merge would drag a ridge right through the final takeoff and bypass.
+  const l = x - leftEdge(z), q = mid(z) - groomedHalf(z) - x, side = l > q ? 1 : -1, c = side > 0 ? l : q;
   if (c < -9 || c > 24) return 0;
   const on = smooth(side > 0 ? 122 : 104, side > 0 ? 170 : 160, z) * (1 - smooth(1285, 1335, z)) * (side > 0 ? 1 : 1 - parkSpan(z) * (1 - apart(z)));
   if (on <= 0) return 0;
