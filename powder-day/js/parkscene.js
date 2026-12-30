@@ -1,11 +1,15 @@
 // The slopestyle course as you see it: the steel, the dye lines, the nets and banners, the start gate, the finish arch,
 // the judges' tower and the scoreboard. park.js says where everything is and how it rides. This file only draws it.
+// It all bends down the hill with the course. Everything that stands up stands on the far side, behind the berm: on the groomed
+// run's side there is only the ridge of snow, and you can ride over that wherever you like. Nets stand only where a course has them, at
+// the start, beside the jumps and round the corral. The rest of the mountain is open.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line, pair } from "./assets.js";
-import { PARK, CORRAL, DROP, JIBS, JUMPS, SECTIONS, STAGE, WORDS, halfAt } from "./park.js";
+import { PARK, CORRAL, DROP, JIBS, JUMPS, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
+import { rightEdge, bankRoom } from "./course.js";
 import { TOKENS } from "../../shared/content.js";
 
 const C = {
@@ -107,7 +111,7 @@ function netTexture() {
 
 export function course(ctx) {
   const G = ctx.groundAt;
-  const O = new THREE.Vector3(PARK.x, G(PARK.x, 1030), 1030);
+  const O = new THREE.Vector3(parkX(760), G(parkX(760), 760), 760);
   const group = new THREE.Group(); group.name = "course"; group.position.copy(O); ctx.scene.add(group);
   const lamps = ctx.lamps || (ctx.lamps = []);
   const show = { run: -1, total: 0, name: "", pts: 0 };
@@ -121,7 +125,7 @@ export function course(ctx) {
     // ---------- the steel ----------
     for (const j of JIBS) {
       const n = Math.max(2, Math.round(j.len / 0.25)), P = [];
-      for (let i = 0; i <= n; i++) { const s = j.len * i / n, g = G(j.x, j.z + s); P.push([j.x, g + Math.max(0, j.top(s) - j.ramp(s)), j.z + s, g]); }
+      for (let i = 0; i <= n; i++) { const s = j.len * i / n, x = lineX(j, j.z + s), g = G(x, j.z + s); P.push([x, g + Math.max(0, j.top(s) - j.ramp(s)), j.z + s, g]); }
       // where it bends: straight lengths are one piece
       const K = [0];
       for (let i = 1; i < n; i++) if (Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
@@ -130,36 +134,36 @@ export function course(ctx) {
         const w = j.hw;
         for (let i = 0; i < n; i++) {
           const a = P[i], b = P[i + 1];
-          M.quad("paint", [j.x + w, a[1], a[2]], [j.x - w, a[1], a[2]], [j.x - w, b[1], b[2]], [j.x + w, b[1], b[2]], C.blue);       // the sheet you slide on
+          M.quad("paint", [a[0] + w, a[1], a[2]], [a[0] - w, a[1], a[2]], [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], C.blue);       // the sheet you slide on
           for (const sg of [-1, 1]) {
-            const x = j.x + sg * w, L = sg > 0 ? b : a, R = sg > 0 ? a : b;
-            M.quad("paint", [x, L[1] - 0.08, L[2]], [x, R[1] - 0.08, R[2]], [x, R[1], R[2]], [x, L[1], L[2]], C.snow);
-            M.quad("paint", [x, L[3] - 0.3, L[2]], [x, R[3] - 0.3, R[2]], [x, R[1] - 0.08, R[2]], [x, L[1] - 0.08, L[2]], C.night);
+            const L = sg > 0 ? b : a, R = sg > 0 ? a : b, xl = L[0] + sg * w, xr = R[0] + sg * w;
+            M.quad("paint", [xl, L[1] - 0.08, L[2]], [xr, R[1] - 0.08, R[2]], [xr, R[1], R[2]], [xl, L[1], L[2]], C.snow);
+            M.quad("paint", [xl, L[3] - 0.3, L[2]], [xr, R[3] - 0.3, R[2]], [xr, R[1] - 0.08, R[2]], [xl, L[1] - 0.08, L[2]], C.night);
           }
         }
         const a = P[0], b = P[n];
-        M.quad("paint", [j.x + w, a[3] - 0.3, a[2]], [j.x - w, a[3] - 0.3, a[2]], [j.x - w, a[1], a[2]], [j.x + w, a[1], a[2]], C.night);
-        M.quad("paint", [j.x - w, b[3] - 0.3, b[2]], [j.x + w, b[3] - 0.3, b[2]], [j.x + w, b[1], b[2]], [j.x - w, b[1], b[2]], C.night);
+        M.quad("paint", [a[0] + w, a[3] - 0.3, a[2]], [a[0] - w, a[3] - 0.3, a[2]], [a[0] - w, a[1], a[2]], [a[0] + w, a[1], a[2]], C.night);
+        M.quad("paint", [b[0] - w, b[3] - 0.3, b[2]], [b[0] + w, b[3] - 0.3, b[2]], [b[0] + w, b[1], b[2]], [b[0] - w, b[1], b[2]], C.night);
         // steel coping down both edges
         for (const sg of [-1, 1]) for (let k = 0; k < K.length - 1; k++) {
-          const p = P[K[k]], q = P[K[k + 1]], x = j.x + sg * (w - 0.02);
-          M.tube("steel", [x, p[1] - 0.012, p[2]], [x, q[1] - 0.012, q[2]], 0.032, C.steel, 8);
-          M.ball("steel", [x, p[1] - 0.012, p[2]], 0.032, C.steel);
-          if (k === K.length - 2) M.ball("steel", [x, q[1] - 0.012, q[2]], 0.032, C.steel);
+          const p = P[K[k]], q = P[K[k + 1]], xp = p[0] + sg * (w - 0.02), xq = q[0] + sg * (w - 0.02);
+          M.tube("steel", [xp, p[1] - 0.012, p[2]], [xq, q[1] - 0.012, q[2]], 0.032, C.steel, 8);
+          M.ball("steel", [xp, p[1] - 0.012, p[2]], 0.032, C.steel);
+          if (k === K.length - 2) M.ball("steel", [xq, q[1] - 0.012, q[2]], 0.032, C.steel);
         }
       } else {
         const r = 0.06;
         for (let k = 0; k < K.length - 1; k++) {
           const p = P[K[k]], q = P[K[k + 1]];
-          M.tube("steel", [j.x, p[1] - r, p[2]], [j.x, q[1] - r, q[2]], r, C.steel, 12);
-          M.ball("steel", [j.x, p[1] - r, p[2]], r, C.steel);
-          if (k === K.length - 2) M.ball("steel", [j.x, q[1] - r, q[2]], r, C.steel);
-          M.bar("paint", [j.x, p[1] - 2 * r - 0.05, p[2]], [j.x, q[1] - 2 * r - 0.05, q[2]], 0.05, 0.12, C.blue);      // the painted spine under it
+          M.tube("steel", [p[0], p[1] - r, p[2]], [q[0], q[1] - r, q[2]], r, C.steel, 12);
+          M.ball("steel", [p[0], p[1] - r, p[2]], r, C.steel);
+          if (k === K.length - 2) M.ball("steel", [q[0], q[1] - r, q[2]], r, C.steel);
+          M.bar("paint", [p[0], p[1] - 2 * r - 0.05, p[2]], [q[0], q[1] - 2 * r - 0.05, q[2]], 0.05, 0.12, C.blue);      // the painted spine under it
         }
         const legs = Math.max(2, Math.round(j.len / 1.5));
         for (let i = 0; i <= legs; i++) {
           const p = P[Math.round(lerp(1, n - 1, i / legs))];
-          if (p[1] - p[3] > 0.12) M.bar("paint", [j.x, p[3] - 0.3, p[2]], [j.x, p[1] - 2 * r, p[2]], 0.07, 0.07, C.night);
+          if (p[1] - p[3] > 0.12) M.bar("paint", [p[0], p[3] - 0.3, p[2]], [p[0], p[1] - 2 * r, p[2]], 0.07, 0.07, C.night);
         }
       }
     }
@@ -173,31 +177,32 @@ export function course(ctx) {
       });
       for (let i = 0; i < E.length - 1; i++) M.quad("dye", E[i][0], E[i][1], E[i + 1][1], E[i + 1][0], C.blue);
     };
-    const across = (x0, x1, z, wide = 0.16) => { const n = Math.max(1, Math.round((x1 - x0) / 0.5)), pts = []; for (let i = 0; i <= n; i++) pts.push([lerp(x0, x1, i / n), z]); stripe(pts, wide); };
+    const across = (half, z, wide = 0.16) => { const x = parkX(z), n = Math.max(1, Math.round(half * 4)), pts = []; for (let i = 0; i <= n; i++) pts.push([lerp(x - half, x + half, i / n), z]); stripe(pts, wide); };
     const along = (xAt, z0, z1, wide = 0.12, dash = 0) => {
       const n = Math.max(1, Math.round((z1 - z0) / 0.5));
       let pts = [];
       for (let i = 0; i <= n; i++) {
-        const z = lerp(z0, z1, i / n);
-        if (dash && Math.floor((z - z0) / dash) % 2) { if (pts.length > 1) stripe(pts, wide); pts = []; } else pts.push([xAt(z), z]);
+        const z = lerp(z0, z1, i / n), x = xAt(z);
+        if (x === null || (dash && Math.floor((z - z0) / dash) % 2)) { if (pts.length > 1) stripe(pts, wide); pts = []; } else pts.push([x, z]);
       }
       if (pts.length > 1) stripe(pts, wide);
     };
-    across(DROP.x - DROP.half + 1, DROP.x + DROP.half - 1, DROP.edge - 0.35);
+    across(DROP.half - 1, DROP.edge - 0.35);
     for (const J of JUMPS) {
-      const hl = J.halfAt(J.lip - 0.3) - 0.25, hk = J.halfAt(J.knuckleZ) - 0.4;
-      across(J.x - hl, J.x + hl, J.lip - 0.3, 0.2);
-      across(J.x - hk, J.x + hk, J.knuckleZ, 0.2);
+      across(J.halfAt(J.lip - 0.3) - 0.25, J.lip - 0.3, 0.2);
+      across(J.halfAt(J.knuckleZ) - 0.4, J.knuckleZ, 0.2);
       for (const s of [-1, 1]) {
-        along((z) => J.x + s * (J.halfAt(z) - 0.25), J.kick, J.lip - 0.4);
-        along((z) => J.x + s * (J.halfAt(z) - 0.6), J.land0, J.land1, 0.14, 1.5);
+        along((z) => parkX(z) + s * (J.halfAt(z) - 0.25), J.kick, J.lip - 0.4);
+        along((z) => parkX(z) + s * (J.halfAt(z) - 0.6), J.land0, J.land1, 0.14, 1.5);
       }
     }
-    across(PARK.x - CORRAL, PARK.x + CORRAL, PARK.finish, 0.4);
+    across(CORRAL, PARK.finish, 0.4);
+    along((z) => (apart(z) > 0 ? null : moundX(z)), PARK.top + 8, PARK.end - 4, 0.1, 3);          // the crest of the ridge, dashed: here you may cross
 
-    // ---------- the nets and the banners down both sides ----------
+    // ---------- the nets and the banners down the far side, behind the berm ----------
     // Banners where the cameras would be: the start, beside every jump and all the way round the corral. Net between.
     const cloth = (z) => z < STAGE.gate.z + 6 || z > PARK.end - 9 || JUMPS.some((J) => z > J.lip - 8 && z < J.land0 + 7);
+    const fenced = (z) => z < STAGE.gate.z + 20 || z > PARK.end - 30 || JUMPS.some((J) => z > J.lip - 24 && z < J.land0 + 30);
     const post = (x, z) => M.tube("paint", [x, G(x, z) - 0.25, z], [x, G(x, z) + 1.42, z], 0.03, C.blue, 6, false);
     // one length between two posts. nx, nz: the way its face looks (into the course). run: how far along the fence A is, so the
     // words carry on unbroken from one length to the next even where the fence bends in to the finish
@@ -210,19 +215,13 @@ export function course(ctx) {
         M.quad("paint", [R[0] + bx, gr + 0.2, R[1] + bz], [L[0] + bx, gl + 0.2, L[1] + bz], [L[0] + bx, gl + 1.2, L[1] + bz], [R[0] + bx, gr + 1.2, R[1] + bz], C.night);
       } else M.quad("net", [L[0], gl + 0.1, L[1]], [R[0], gr + 0.1, R[1]], [R[0], gr + 1.34, R[1]], [L[0], gl + 1.34, L[1]], C.snow, at, at + len);
     };
-    const z0 = PARK.top - 2, z1 = PARK.stop + 3.5, n = Math.round((z1 - z0) / 4), edge = (s, z) => PARK.x + s * (halfAt(z) + 0.6);
-    for (const s of [-1, 1]) for (let i = 0, run = 0; i <= n; i++) {
+    // the fence stands just past the furthest you can ride, so nobody ever reaches it
+    const z0 = PARK.top - 2, z1 = PARK.stop + 3.5, n = Math.round((z1 - z0) / 4), edge = (z) => rightEdge(z) - bankRoom(z, -1) - 0.9;
+    for (let i = 0, run = 0; i <= n; i++) {
       const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n);
-      post(edge(s, za), za);
-      if (i < n) { span([edge(s, za), za], [edge(s, zb), zb], -s, 0, cloth((za + zb) / 2), run); run += Math.hypot(edge(s, zb) - edge(s, za), zb - za); }
-    }
-    for (const [z, nz] of [[z0, 1], [z1, -1]]) {
-      const h = halfAt(z) + 0.6, m = Math.round(2 * h / 4);
-      for (let i = 0; i < m; i++) {
-        const xa = PARK.x - h + 2 * h * i / m, xb = PARK.x - h + 2 * h * (i + 1) / m;
-        if (i) post(xa, z);
-        span([xa, z], [xb, z], 0, nz, true, xa - PARK.x + h);
-      }
+      const on = i < n && fenced((za + zb) / 2);
+      if (on || (i > 0 && fenced((za + lerp(z0, z1, (i - 1) / n)) / 2))) post(edge(za), za);
+      if (on) { span([edge(za), za], [edge(zb), zb], 1, 0, cloth((za + zb) / 2), run); run += Math.hypot(edge(zb) - edge(za), zb - za); }
     }
 
     // ---------- the start gate and the finish arch ----------
@@ -250,7 +249,7 @@ export function course(ctx) {
 
     // ---------- the judges' tower: a scaffold with a cabin on it, looking up the jump line ----------
     {
-      const T = STAGE.tower, a = Math.atan2(PARK.x - T.x, JUMPS[2].lip - 6 - T.z), ca = Math.cos(a), sa = Math.sin(a);
+      const T = STAGE.tower, a = Math.atan2(parkX(JUMPS[2].lip - 6) - T.x, JUMPS[2].lip - 6 - T.z), ca = Math.cos(a), sa = Math.sin(a);
       const W = (lx, lz) => [T.x + lx * ca + lz * sa, T.z - lx * sa + lz * ca];
       const XS = [-2.2, 0, 2.2], ZS = [-1.8, 0, 1.8];
       let base = -1e9;
@@ -341,7 +340,7 @@ export function course(ctx) {
       put(face, S.x + s * 0.03, g0 + 1.85, S.z + c * 0.03, yaw);
     }
 
-    // ---------- feather flags outside the nets, and the masts that light the course after dark ----------
+    // ---------- feather flags behind the nets, and the masts that light the course after dark ----------
     const feather = board(1.4, 3.4, (g, W, H) => {
       [[C.blue, BRAND], [C.night, GAME]].forEach(([ground, words], k) => {
         g.fillStyle = ground; g.fillRect(k * 70, 0, 70, H);
@@ -350,9 +349,10 @@ export function course(ctx) {
         g.restore();
       });
     });
+    const s = -1;             // the far side of the course, which is the rider's right
     let flags = 0;
-    const flag = (s, z) => {
-      const x = edge(s, z) + s * 1.3, g0 = G(x, z), k = flags++ % 2, rows = 12, wide = 0.7;
+    const flag = (z) => {
+      const x = edge(z) + s * 1.3, g0 = G(x, z), k = flags++ % 2, rows = 12, wide = 0.7;
       M.tube("steel", [x, g0 - 0.25, z], [x, g0 + 4.1, z], 0.02, C.alu, 5, false);
       // the cloth is square at the foot and curves in to the tip of the pole
       const at = (i) => { const t = i / rows, w = wide * (t < 0.7 ? lerp(0.86, 1, t / 0.7) : Math.cos((t - 0.7) / 0.3 * 1.5708)); return [g0 + 0.7 + 3.4 * t, w, t]; };
@@ -373,11 +373,11 @@ export function course(ctx) {
       }
     };
     const flagGeo = [];
-    const flagZ = [PARK.top + 3, PARK.top + 12, ...SECTIONS.filter((S) => S.kind === "rails").map((S) => S.gate + 3), ...JUMPS.flatMap((J) => [J.lip, J.land0 + 5]), PARK.finish + 7, PARK.finish + 19, PARK.finish + 31];
-    for (const z of flagZ) for (const s of [-1, 1]) flag(s, z);
-    const mastZ = [...SECTIONS.filter((S) => S.kind === "rails").map((S) => S.gate + 4), ...JUMPS.map((J) => J.lip - 3), PARK.finish + 14];
-    mastZ.forEach((z, i) => {
-      const s = i % 2 ? -1 : 1, x = edge(s, z) + s * 1.1, g0 = G(x, z), top = g0 + 8.2;
+    const flagZ = [PARK.top + 3, PARK.top + 12, ...SECTIONS.filter((S) => S.kind === "rails").flatMap((S) => [S.gate - 3, S.gate + 9]), ...JUMPS.flatMap((J) => [J.kick, J.lip, J.knuckleZ - 4, J.land1 - 4]), PARK.finish - 4, PARK.finish + 5, PARK.finish + 22, PARK.finish + 34];
+    flagZ.forEach(flag);
+    const mastZ = [...SECTIONS.filter((S) => S.kind === "rails").map((S) => S.gate + 4), ...JUMPS.map((J) => J.lip - 5), PARK.finish + 28];
+    mastZ.forEach((z) => {
+      const x = edge(z) + s * 1.1, g0 = G(x, z), top = Math.max(g0 + 8.2, G(parkX(z), z) + 7);      // well above the deck it lights
       M.tube("steel", [x, g0 - 0.3, z], [x, top, z], 0.07, C.alu, 8, false);
       M.bar("steel", [x - s * 0.9, top - 0.15, z], [x + s * 0.2, top - 0.15, z], 0.08, 0.08, C.alu);
       for (const dz of [-0.45, 0.45]) {

@@ -2,11 +2,10 @@
 // The contract with the interface is docs/GAME-API.md. world.js draws the mountain, ski.js works out the skiing.
 // Facing downhill (+z), +x is the rider's left and the left of the screen.
 import { clamp, lerp, smooth, LIFT } from "./land.js";
-import { RUNS, finishZ } from "./course.js";
-import { POSTS, STAGE, trickName, points, judge } from "./park.js";
-import { VIEWS, PROPS, LIFT_YAW, LIFT_SIDE, LINE_OFF, SQUARE } from "./places.js";
+import { RUNS, finishZ, glade } from "./course.js";
+import { POSTS, STAGE, trickName, points, judge, inPark } from "./park.js";
+import { VIEWS, PROPS, LIFT_YAW, LIFT_SIDE, LINE_OFF, SQUARE, SHOWCASE } from "./places.js";
 import { createWalk } from "./lodge.js";
-import { RIDER } from "../../shared/save.js";
 import { createAudio } from "./audio.js";
 import { clampTuning, mountTuningPanel } from "./tuning.js";
 import { createBus } from "./bus.js";
@@ -47,11 +46,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       for (const stem of ["Ambience","Carve","Wind","Impacts","Music"]) audio.setStemGain(stem.toLowerCase(),values["stem" + stem]);
     }
   });
-  let guest = false;
-  const rider = () => guest ? RIDER : save.data.rider;
+  const rider = () => save.data.rider;
   const g = (x, z) => { const h = world.groundAt(x, z); return Number.isFinite(h) ? h : 0; };
   const state = {
     phase: "loading", inspect: null, walk: null, loaded: 0, place: "plaza", run: null, gate: "locked",
+    welcome: false, readyPlay: false, gearParked: true, hike: false, carry: false,
     speed: 0, alt: BASE_ALT, drop: 0, time: 0, progress: 0, air: false, score: 0, paused: false, frozen: false,
     // the string of tricks being put together (pot points times mult, left: 0 to 1 of the time to add to it), flow 0 to 1, and which letters are found
     combo: { pot: 0, mult: 0, left: 0 }, flow: 0, hot: false, letters: 0, goals: 0, canSkip: false, quality: world.lite ? "lite" : "full"
@@ -86,6 +85,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       if (type === "jump") sound("land");
       if (type === "bump") sound("wipeout");
       if (type === "trick") {
+        if (!data.fell && (data.grab || data.flip || data.half || data.kind === "slide")) save.unlockCape();
         const kit = rider(), goofy = kit.stance === "goofy";
         if (state.run === "park") {
           const name = trickName(data, kit.ride, goofy), pts = Math.round(points(data) * 10) / 10;
@@ -140,9 +140,10 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
 
   const lead = (run, z) => { const off = RUNS[run].off; return Math.atan((off(z + 3) - off(z - 3)) / 6); };
   function aimChase(dt, snap) {
-    const hill = lead(k.run, k.z), wantA = hill + (k.a - hill) * 0.5;
+    const on = k.on || k.run;
+    const hill = lead(on, k.z), wantA = hill + (k.a - hill) * 0.5;
     camA = snap ? wantA : camA + wrap(wantA - camA) * (1 - Math.exp(-dt * 2.6));
-    const fz = finishZ(k.run), tree = smooth(520, 720, k.z), stop = smooth(fz - 60, fz + 4, k.z);
+    const fz = finishZ(on), tree = smooth(520, 720, k.z), stop = smooth(fz - 60, fz + 4, k.z);
     // folded into a tuck the camera drops in behind you, and the picture opens out as the speed comes up
     camLow = snap ? 0 : camLow + ((k.tuck && !k.air ? 1 : 0) - camLow) * (1 - Math.exp(-dt * 3));
     camRush = snap ? 0 : camRush + ((k.give > 0 ? 1 : 0) - camRush) * (1 - Math.exp(-dt * (k.give > 0 ? 9 : 2.5)));
@@ -220,9 +221,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   const paintGate = () => { state.gate = !save.gateUnlocked() ? "locked" : day === LAST ? "closed" : "open"; };
   function to(next) {
     const from = state.phase;
+    if (from === "creator") world.camera.clearViewOffset();
     state.inspect = null;
-    if (panel) panel.setCompact(["run","lift","top","gate","finish","loading"].includes(next));
-    if (next !== "lodge" && next !== "patio") { walk = null; state.walk = null; }
+    if (panel) panel.setCompact(["run","lift","top","gate","finish","loading","creator"].includes(next));
+    if (next !== "lodge" && next !== "patio") { walk = null; state.walk = null; state.hike = false; }
+    if (next !== "patio" && next !== "title") state.welcome = false;
     audio.setSpace(next === "lodge" ? "indoor" : ["base","patio"].includes(next) ? "patio" : "mountain");
     actSteer = 0; actBrake = false; actTuck = false; actGrab = false; dragSteer = 0; drag = null; keys = {}; tapped = false;
     state.phase = next; state.paused = false; state.air = false; state.frozen = false; free = null; flyKeys = {};
@@ -259,8 +262,81 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   function sorryLodge() {
     window.sorry?.("The lodge did not arrive. Check the connection and try again.", true);
   }
+  function partLodge() {
+    return world.part("lodge") || { elevation: (x, z) => g(x, z), interiorReadyDone: true, interiorReady: Promise.resolve() };
+  }
+  function gearFlags() {
+    const w = walk?.w;
+    state.gearParked = !!(w && w.parked);
+    state.carry = !!(w && !w.clipped && !w.parked);
+  }
+  function arriveRack(direct = false) {
+    enter("patio", direct);
+    if (!walk) return;
+    walk.atRack();
+    walk.w.parked = true;
+    walk.w.clipped = false;
+    state.welcome = true;
+    state.readyPlay = false;
+    gearFlags();
+    bus.emit("clip", false);
+    bus.emit("welcome", { welcome: true, readyPlay: false });
+  }
+  function hikeHere() {
+    if (state.phase !== "run" || state.paused || state.frozen) return;
+    walk = createWalk(false, { mountain: true, elevation: g, sound, tuning, prompt: () => {},
+      x: k.x, z: k.z, yaw: k.a, facing: k.a, clipped: false, parked: false });
+    state.walk = walk.w;
+    state.hike = true;
+    state.speed = 0;
+    gearFlags();
+    mode = "walk";
+    S.walk = walk.w;
+    S.skier.show = false;
+    S.skier.walk = true;
+    S.skier.carry = true;
+    sound("unclip");
+    bus.emit("clip", false);
+  }
+  function clipHere() {
+    if (!walk?.w.mountain) return;
+    const w = walk.w, run = state.run || "groomed";
+    ski.begin(run, { x: w.x, z: w.z, a: w.facing, v: 1.5 });
+    walk = null; state.walk = null; state.hike = false;
+    gearFlags();
+    mode = "chase";
+    S.walk = null;
+    S.skier.show = true;
+    S.skier.walk = false;
+    S.skier.carry = false;
+    sound("clip_in");
+    bus.emit("clip", true);
+  }
+  let gateHinted = false;
+  function detectRun() {
+    if (state.phase !== "run" || state.hike || state.paused) return;
+    let next = k.on || k.run || "groomed";
+    if (!k.on && !k.run) {
+      if (inPark(k.x, k.z)) next = "park";
+      else if (state.gate === "open" && glade(k.x, k.z) > .55) next = "gate";
+      else next = "groomed";
+    }
+    if (next === "gate" && !save.gateUnlocked()) {
+      if (!gateHinted) {
+        gateHinted = true;
+        bus.emit("run", { run: state.run, from: state.run, words: "The gate is locked. Finish Avalanche Training from the summit." });
+      }
+      next = state.run && state.run !== "gate" ? state.run : "groomed";
+    } else gateHinted = false;
+    if (next === state.run) return;
+    const from = state.run;
+    state.run = next;
+    S.hunt.run = next;
+    const words = next === "park" ? "Entered Terrain Park" : next === "gate" ? "Entered the Gate run" : from === "park" ? "Back on Groomed Run" : "Back on Groomed Run";
+    bus.emit("run", { run: next, from, words });
+  }
   function enter(phase, direct = false) {
-    const indoor = phase === "lodge", lodge = world.part("lodge"), request = ++entry;
+    const indoor = phase === "lodge", lodge = partLodge(), request = ++entry;
     if (indoor && !lodge.interiorReadyDone) {
       const origin = state.phase;
       lodge.interiorReady.then(() => {
@@ -270,9 +346,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       });
       return;
     }
-    walk = createWalk(indoor, { elevation: world.part("lodge").elevation, sound, tuning, prompt: p => bus.emit("prompt", p) });
+    walk = createWalk(indoor, { elevation: lodge.elevation, sound, tuning, prompt: p => bus.emit("prompt", p) });
     state.walk = walk.w;
-    state.run = null; state.speed = 0; state.alt = BASE_ALT;
+    state.run = null; state.speed = 0; state.alt = BASE_ALT; state.hike = false;
+    state.gearParked = !indoor; state.carry = false;
+    if (!indoor) { walk.w.parked = true; walk.w.clipped = false; }
     const w = walk.w;
     const change = () => { mode = "walk"; S.walk = w; S.skier.show = false; S.liftU = -1; };
     if (direct) change(); else cutTo(change);
@@ -305,7 +383,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
         later(calm() ? 0 : .68, () => { if (state.walk === w) enter("patio"); });
       }
     } else {
-      if (id === "rack") walk.atRack();
+      if (id === "rack") {
+        walk.atRack();
+        if (!w.clipped) w.parked = w.parked ? false : true;
+        gearFlags();
+      }
       inspect(id);
     }
   }
@@ -341,6 +423,28 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   function standInSquare() {
     Object.assign(S.skier, { show: true, x: SQUARE.x, y: g(SQUARE.x, SQUARE.z), z: SQUARE.z, a: SQUARE.a, ...AT_REST });
   }
+  let framing = "full", preview = null, turntable = 0;
+  function showRider() {
+    if (placeTimer) { never(placeTimer); placeTimer = null; }
+    mix = cut = null; veil = 0; mode = "hold";
+    standInSquare();
+    framing = "full"; turntable = .27; preview = null;
+    if (fixedHour === null) hour = hourWant = 3.3;
+    to("creator");
+    frameRider();
+  }
+  function frameRider() {
+    const { height, span, pitch } = SHOWCASE[framing], { x, z, a } = SQUARE;
+    const w = innerWidth, h = innerHeight, rect = preview || { x: 0, y: 0, width: w, height: h };
+    // Shift the optical centre into the uncovered part of the scene. The board needs room across it.
+    const scale = Math.max(span / rect.height, (framing === "head" ? .95 : 2.91) / rect.width);
+    const distance = Math.max(framing === "head" ? 2.1 : 5.1, scale * h / 1.48);
+    const fov = 360 / Math.PI * Math.atan(scale * h / (2 * distance)) / (1 + .42 * Math.max(0, 1 - w/h));
+    world.camera.setViewOffset(w, h, (w-rect.width)/2 - rect.x, (h-rect.height)/2 - rect.y, w, h);
+    const r = distance * Math.cos(pitch);
+    rest = { x: x + Math.sin(a)*r, z: z + Math.cos(a)*r, y: S.skier.y + height - distance*Math.sin(pitch),
+      yaw: a + Math.PI, pitch, roll: 0, fov };
+  }
   function standAtTop() {
     const s = RUNS.groomed.start, sk = S.skier;
     Object.assign(sk, { show: true, x: s.x, y: g(s.x, s.z), z: s.z, a: s.a, ...AT_REST });
@@ -353,6 +457,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     Object.assign(state, { flow: 0, hot: false, letters: 0, goals: 0 }); Object.assign(state.combo, { pot: 0, mult: 0, left: 0 });
     Object.assign(S.hunt, { run, flags: new Set(), letters: 0 });
     Object.assign(S.score, { run: S.score.run + 1, total: 0, name: "", pts: 0 });
+    walk = null; state.walk = null; state.hike = false;
     ski.begin(run, at);
     world.snow.line.clear();
     to("run");
@@ -394,27 +499,72 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
   // ---------- what the interface may ask for ----------
   let actSteer = 0, actBrake = false, actTuck = false, actGrab = false, dragSteer = 0, drag = null, keys = {}, steer = 0, tapped = false;
   const acts = {
-    start({ asGuest = false }) { if (state.phase === "title") { guest = asGuest; enter("lodge"); } },
+    welcome() { if (state.phase === "title" || state.phase === "loading") arriveRack(true); },
+    guest() {
+      if (state.phase === "title") arriveRack(true);
+      state.welcome = false; state.readyPlay = true; state.guest = true;
+      bus.emit("welcome", { open: false });
+    },
+    roam() {
+      if (state.phase === "title") arriveRack(true);
+      state.welcome = false; state.readyPlay = true;
+      if (state.phase !== "patio") enter("patio", true);
+      if (walk) { walk.w.clipped = false; }
+      gearFlags();
+    },
+    start({ asGuest } = {}) {
+      if (asGuest) { acts.guest(); return; }
+      if (["title", "patio", "base"].includes(state.phase)) showRider();
+    },
+    preview({ rect, angle = 0, focus, back }) {
+      if (state.phase !== "creator") return;
+      turntable = back === undefined ? wrap(turntable + angle) : back ? Math.PI : .27;
+      if (rect?.width && rect.height) preview = rect;
+      if (SHOWCASE[focus]) framing = focus;
+      if (rect || focus) frameRider();
+    },
+    plaza() { if (state.phase === "creator") goBase(0); },
     lodge() { if (state.phase === "base") enter("lodge"); },
     village() { if (walk && !walk.w.open) goBase(0); },
     interact({ id }) { interact(id); },
     back() { if (state.inspect) inspect(null); },
     walk({ x = 0, y = 0 }) { if (walk && !state.inspect) walk.stick(x,y); },
     clip() {
-      if (state.inspect !== "rack") return;
+      if (state.phase === "run" && !state.hike) { hikeHere(); return; }
+      if (state.hike) { clipHere(); return; }
+      if (!walk) return;
       const w = walk.w;
-      w.clipped = !w.clipped; sound(w.clipped ? "clip_in" : "unclip");
+      if (!w.clipped && w.parked) w.parked = false;
+      w.clipped = !w.clipped;
+      if (!w.clipped) w.parked = false;
+      sound(w.clipped ? "clip_in" : "unclip");
+      gearFlags();
       bus.emit("clip", w.clipped);
     },
-    gear() { if (state.inspect === "rack" || state.phase === "base") guest = false; },
+    park() {
+      if (!walk || walk.w.mountain) return;
+      walk.w.clipped = false;
+      walk.w.parked = !walk.w.parked;
+      gearFlags();
+      bus.emit("clip", false);
+    },
+    gear() { if (state.phase === "base") showRider(); },
     place({ place: p }) {
       if (state.phase !== "base" || !VIEWS[p]) return;
+      if (p === "square") { showRider(); return; }
       if (placeTimer) never(placeTimer);
       const there = stand(p), dist = Math.hypot(rest.x - there.x, rest.z - there.z), far = dist > 110, secs = clamp(dist / 42, 0.8, 1.7);
       shift(() => { rest = there; }, far ? 0 : secs);
       placeTimer = later(calm() || far ? UP + 0.1 : secs * 0.85, () => { placeTimer = null; if (state.phase !== "base") return; state.place = p; bus.emit("place", { place: p }); });
     },
-    ride() { if (state.phase === "patio") interact("lift"); else if (state.phase === "base" || state.phase === "finish") beginLift(); },
+    ride() {
+      if (state.phase === "patio") {
+        if (walk && !walk.w.clipped) { walk.w.clipped = true; walk.w.parked = false; gearFlags(); sound("clip_in"); }
+        beginLift();
+        return;
+      }
+      if (["title", "creator", "base", "finish"].includes(state.phase)) beginLift();
+    },
     skip() { if (state.phase === "lift" && state.canSkip) arriveTop(); },
     recentre() { if (state.phase === "lift") lift.yaw.target = lift.pitch.target = 0; },
     liftChoose({ run }) {
@@ -428,7 +578,11 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     gate() { if (state.phase !== "top") return; to("gate"); shift(() => { rest = stand("gate"); }, 1.4); },
     leaveGate() { if (state.phase !== "gate") return; to("top"); shift(() => { rest = stand("top"); }, 1.4); },
     home() { if (["top", "finish", "run", "lift"].includes(state.phase)) goBase(0); },
-    pause({ on }) { if (!["lift", "run"].includes(state.phase) || state.paused === !!on || state.frozen) return; state.paused = !!on; keys = {}; if (state.phase === "lift") drag = null; bus.emit("pause", { paused: state.paused }); },
+    summit() {
+      if (state.paused) { state.paused = false; bus.emit("pause", { paused: false }); }
+      if (["run", "lift", "top", "finish", "gate", "patio", "lodge", "base"].includes(state.phase) || state.hike) arriveTop();
+    },
+    pause({ on }) { if (!["lift", "run"].includes(state.phase) || state.paused === !!on || state.frozen) return; state.paused = !!on; keys = {}; walk?.stop(); if (state.phase === "lift") drag = null; bus.emit("pause", { paused: state.paused }); },
     steer({ x }) { if (state.phase === "run") actSteer = -clamp(+x || 0, -1, 1); },
     brake({ on }) { if (state.phase === "run") actBrake = !!on; },
     tuck({ on }) { if (state.phase === "run") actTuck = !!on; },
@@ -506,7 +660,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     if (!drag || e.pointerId !== drag.id) return;
     if (state.phase === "lift") {
       const scale = 3.8 / Math.min(innerWidth, innerHeight);
-      turn((drag.x - e.clientX) * scale, (e.clientY - drag.y) * scale);
+      turn((e.clientX - drag.x) * scale, (drag.y - e.clientY) * scale);
       drag.x = e.clientX; drag.y = e.clientY; return;
     }
     if (walk) { walk.look(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
@@ -543,9 +697,13 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     if (walk && mode === "walk" && S.walk === walk.w) {
       const w = walk.w;
       if (w.open) w.open = Math.min(1,w.open + dt * 1.9);
-      if (document.querySelector("dialog[open]")) walk.stop();
+      if (typeof document !== "undefined" && document.querySelector?.("dialog[open]")) walk.stop();
       else walk.move(dt);
       if (w.near?.id === "lift" && !state.inspect) interact("lift");
+      if (w.mountain) {
+        state.alt = Math.round((w.y || g(w.x, w.z)) + BASE_ALT);
+        state.speed = 0;
+      }
     }
     if (state.phase === "lift" && lift && mode === "lift") {
       state.time = Math.min(RIDE, state.time + dt);
@@ -555,7 +713,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       if (state.time >= RIDE) arriveTop();
     }
 
-    if (state.phase === "run" || (state.phase === "finish" && mode === "chase")) {
+    if (!state.hike && (state.phase === "run" || (state.phase === "finish" && mode === "chase"))) {
       const want = state.phase === "run" ? clamp((keys.l ? 1 : 0) - (keys.r ? 1 : 0) + actSteer + dragSteer - padNow.x, -1, 1) : 0, riding = state.phase === "run", x0 = k.x, z0 = k.z;
       steer += (want - steer) * Math.min(1, dt * (Math.abs(want) > Math.abs(steer) ? 7 : 10));
       // the top of a big one hangs a moment longer, so there is time to see it and to finish it
@@ -575,12 +733,13 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
       sk.pitch = k.air ? Math.atan2(-k.vy, Math.max(4, k.vh)) * 0.5 : Math.atan(-k.slope);
       if (dt > 0) world.snow.line.put(k.z, k.x, Math.tan(clamp(k.a, -1.3, 1.3)), -k.lean, k.air ? 0 : 1);
       if (state.phase === "run") {
-        const z0 = RUNS[k.run].start.z;
+        const z0 = RUNS[k.on || k.run].start.z;
         state.speed = Math.round(k.v * 3.6); state.alt = Math.round(k.y + BASE_ALT); state.drop = Math.round(k.y0 - k.y);
         if (state.run !== "park") state.score = st.s.score;
         const c = state.combo; c.pot = st.s.pot; c.mult = st.s.mult; c.left = clamp(st.s.left / 4.2, 0, 1); state.flow = st.s.flow; state.hot = st.s.hot > 0;
         state.time = k.t; state.progress = clamp((k.z - z0) / (finishZ(k.run) - z0), 0, 1); state.air = k.air && k.high > 0.4;
         if (k.done) finishRun();
+        else detectRun();
       }
     }
 
@@ -599,7 +758,8 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     else if (mode === "lift") Object.assign(aim, cam);
     else {
       Object.assign(aim, rest);
-      if (!calm()) { aim.yaw += Math.sin(time * 0.17) * 0.006; aim.pitch += Math.sin(time * 0.13) * 0.003; }   // nobody stands perfectly still
+      if (state.phase === "creator") S.skier.a = SQUARE.a + turntable + (rider().ride === "board" ? (rider().stance === "goofy" ? -1 : 1) * Math.PI / 2 : 0);
+      else if (!calm()) { aim.yaw += Math.sin(time * 0.17) * 0.006; aim.pitch += Math.sin(time * 0.13) * 0.003; }   // nobody stands perfectly still
     }
     if (mix) {
       mix.t += dt;
@@ -636,6 +796,7 @@ export function createGame(world, { save, talk = [], calm = () => false, canvas 
     begin({ phase = "title", run = "groomed", z = null, place = null, t = null, yaw = 0, inspect: focus = null, npc = null } = {}) {
       state.loaded = 1; bus.emit("load", { p: 1 });
       paintGate();
+      if (phase === "creator") { showRider(); return; }
       if (phase === "title") { standInSquare(); to("title"); return; }
       day = save.data.rides > 0 ? (save.data.rides - 1) % 5 : 1;
       if (phase === "lodge" || phase === "patio") {

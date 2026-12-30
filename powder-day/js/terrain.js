@@ -1,9 +1,9 @@
 // The snow surface. land.js holds the mountain's shape on a coarse grid; this turns it into a smooth,
 // finely meshed surface, adds wind drifts, and answers "how high is the snow here?" for everything that stands on it.
 import * as THREE from "three";
-import { clamp, lerp, smooth, fbm, grid, rockAt, Z_MIN, Z_MAX, X_HALF } from "./land.js";
+import { clamp, lerp, smooth, fbm, grid, Z_MIN, Z_MAX, X_HALF } from "./land.js";
 import { G, SUN_AZ } from "./atmos.js";
-import { groomed } from "./course.js";
+import { groomed, clearance, shoulder, surfaceAt, skiedOut, raked } from "./course.js";
 import { packed, PATIO } from "./places.js";
 import { lift, PATCHES } from "./park.js";
 import { rise, HIT_PATCHES } from "./hits.js";
@@ -27,16 +27,33 @@ function smoothH(x, z) {
   const m1 = i0 === i ? (p2 - p1) / h : (p2 - p0) / (x2 - xs[i0]), m2 = i3 === i2 ? (p2 - p1) / h : (p3 - p1) / (xs[i3] - x1);
   return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * h * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * h * m2;
 }
+// between these two the mesh is fine: from the outer bank of the slopestyle course to the far edge of the gate run
+const FINE = [-160, 232];
 // wind drifts and soft lumps, quieter where the village keeps its snow ploughed
 function drift(x, z) {
   if (z > PATIO.z - 26 && Math.hypot(x - PATIO.x, z - PATIO.z) < 26) return 0;
-  const v = smooth(1330, 1440, z), wide = Math.max(smooth(140, 230, Math.abs(x)), smooth(-70, -130, z));   // out where the mesh is coarse, lumps finer than it can carry turn into streaks
+  const v = smooth(1330, 1440, z), wide = Math.max(smooth(-FINE[0], 230, -x), smooth(FINE[1], 300, x), smooth(-70, -130, z));   // out where the mesh is coarse, lumps finer than it can carry turn into streaks
   return ((fbm(x / 9 + 11.3, z / 14 - 4.1, 3) - 0.47) * 0.55 * (1 - 0.8 * wide) + (fbm(x / 2.6 - 7.7, z / 3.1 + 2.9, 2) - 0.46) * 0.09 * (1 - wide)) * (1 - 0.7 * v);
+}
+// What you feel through your knees. Long, low rollers down the groomed run, chop where the snow has been skied out, and soft mounds
+// off the piste. None is steep enough to throw you at an easy pace. The slopestyle course is raked flat between its features.
+export function bumps(x, z) {
+  if (z < 84 || z > 1330) return 0;
+  const c = clearance(x, z);
+  if (c > 34) return 0;
+  const calm = raked(x, z);
+  if (calm >= 1) return 0;
+  const off = smooth(-2, 4, c), skied = off < 1 ? skiedOut(x, z, c) : 0;
+  let h = 0;
+  if (off < 1) h += (fbm(x / 34 + 2.2, z / 17 + 5.9, 2) - 0.47) * 0.5 * (1 - off);
+  if (skied > 0) h += (fbm(x / 4.2 - 3.3, z / 5.4 + 7.1, 2) - 0.46) * 0.12 * skied;
+  if (off > 0) h += (fbm(x / 7.5 + 6.6, z / 9.5 - 2.7, 2) - 0.46) * 0.32 * off;
+  return h * (1 - calm) * smooth(84, 130, z) * (1 - smooth(1290, 1330, z)) * (1 - smooth(24, 34, c));
 }
 // The piste machine irons most of the lumps out of the groomed runs.
 // Level ground (the bench under the top station, the shelf under the hut) is shaped in land.js, where the lift line is worked out too.
-// The slopestyle course is snow pushed into shape on top of all that: park.js says how high.
-export const groundAt = (x, z) => smoothH(x, z) + drift(x, z) * (1 - 0.75 * Math.max(groomed(x, z), packed(x, z))) + lift(x, z) + rise(x, z);
+// On top of all that lie the banks along the groomed run (course.js), the slopestyle course with the ridge beside it (park.js) and the natural hits (hits.js).
+export const groundAt = (x, z) => smoothH(x, z) + drift(x, z) * (1 - 0.75 * Math.max(groomed(x, z), packed(x, z))) + bumps(x, z) + shoulder(x, z) + lift(x, z) + rise(x, z);
 export function groundNormal(x, z, out) {
   const e = 0.8, hx = groundAt(x + e, z) - groundAt(x - e, z), hz = groundAt(x, z + e) - groundAt(x, z - e), l = Math.hypot(hx, 2 * e, hz);
   out[0] = -hx / l; out[1] = 2 * e / l; out[2] = -hz / l; return out;
@@ -87,67 +104,83 @@ function snowGeo(pos, nor, colr, idx) {
   return g;
 }
 
-// ---------- the course's shaped snow ----------
-// A lip is a crease and the ramp onto a rail is a metre wide: finer than the mountain's mesh can carry. So each shaped
-// stretch takes over whole cells of the mountain and is meshed finely. Round its rim it is the mountain's own surface,
-// shade and colour, so the two meet without a seam, and a short skirt hangs from the rim so no gap can show sky.
+// ---------- shaped snow ----------
+// A lip is a crease and the ramp onto a rail is a metre wide: finer than the mountain's mesh can carry. So each shaped stretch takes over
+// whole cells of the mountain and splits each into smaller ones, as fine as that stretch asks for. The cells need not make a rectangle, so
+// they can follow a bend. Where they meet the rest they are the mountain's own surface, shade and colour, so there is no seam,
+// and a short skirt hangs from that edge so no gap can show sky.
 const RIM = 2;
-function shaped(m, X, Z, H, c, fine, material, group, setup) {
-  const cx = X.length;
-  const rules = (C, a, b, more) => {
-    const out = Array.from(C.subarray(a, b + 1)), tight = (v) => out.some((o) => Math.abs(o - v) < fine * 0.3);
-    for (const v of more) if (v > C[a] && v < C[b] && !tight(v)) out.push(v);
-    for (let v = Math.ceil(C[a] / fine) * fine; v < C[b]; v += fine) if (!tight(v)) out.push(v);
-    return Float32Array.from(out).sort();
+function shaped(m, X, Z, H, level, own, fine, creases, rowsPer, material, group, setup) {
+  const cx = X.length, wide = cx - 1, tall = Z.length - 1, mine = (i, j) => i >= 0 && j >= 0 && i < wide && j < tall && level[j * wide + i] === own;
+  // the fine lines: every line of the mountain's mesh, the creases, and as many between as it takes
+  const split = (C, more) => {
+    const P = [], first = [];
+    for (let i = 0; i < C.length - 1; i++) {
+      first.push(P.length); P.push(C[i]);
+      const marks = [C[i], ...more.filter((v) => v > C[i] + fine * 0.25 && v < C[i + 1] - fine * 0.25), C[i + 1]];
+      for (let k = 0; k < marks.length - 1; k++) {
+        const n = Math.max(1, Math.round((marks[k + 1] - marks[k]) / fine));
+        for (let q = k ? 0 : 1; q < n; q++) P.push(marks[k] + (marks[k + 1] - marks[k]) * q / n);
+      }
+    }
+    first.push(P.length); P.push(C[C.length - 1]);
+    return { P: Float32Array.from(P), first };
   };
-  // which cell of the mountain each of the fine lines falls in, and how far across it
-  const within = (C, P, a, b) => {
-    const at = new Uint16Array(P.length), f = new Float32Array(P.length);
-    for (let n = 0, k = a; n < P.length; n++) { while (k < b - 1 && C[k + 1] <= P[n]) k++; at[n] = k; f[n] = (P[n] - C[k]) / (C[k + 1] - C[k]); }
-    return { at, f };
+  const sx = split(X, []), sz = split(Z, [...creases].sort((p, q) => p - q)), px = sx.P.length;
+  // how much of the shaped surface to use at a spot: none where these cells end, all of it RIM metres in
+  const weight = (i, j, x, z) => {
+    let d = RIM;
+    for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+      if (mine(i + u, j + v)) continue;
+      const ex = u < 0 ? x - X[i] : u > 0 ? X[i + 1] - x : 0, ez = v < 0 ? z - Z[j] : v > 0 ? Z[j + 1] - z : 0;
+      d = Math.min(d, Math.max(ex, ez));
+    }
+    return smooth(0, RIM, d);
   };
-  const Xp = rules(X, c.i0, c.i1, []), Zp = rules(Z, c.j0, c.j1, c.zs), px = Xp.length, pz = Zp.length, nv = px * pz;
-  const ax = within(X, Xp, c.i0, c.i1), az = within(Z, Zp, c.j0, c.j1);
-  let P = 0, w0 = 0, w1 = 0, w2 = 0, w3 = 0;
-  const cell = (a, b) => { const fx = ax.f[a], fz = az.f[b]; P = az.at[b] * cx + ax.at[a]; w0 = (1 - fx) * (1 - fz); w1 = fx * (1 - fz); w2 = (1 - fx) * fz; w3 = fx * fz; };
-  const read = (arr, n, o) => arr[P * n + o] * w0 + arr[(P + 1) * n + o] * w1 + arr[(P + cx) * n + o] * w2 + arr[(P + cx + 1) * n + o] * w3;
-  const Hp = new Float32Array(nv), W = new Float32Array(nv);
-  for (let b = 0; b < pz; b++) for (let a = 0; a < px; a++) {
-    const x = Xp[a], z = Zp[b], n = b * px + a;
-    cell(a, b);
-    W[n] = smooth(0, RIM, Math.min(x - Xp[0], Xp[px - 1] - x, z - Zp[0], Zp[pz - 1] - z));
-    Hp[n] = lerp(read(H, 1, 0), groundAt(x, z), W[n]);
+  let tris = 0;
+  for (let r0 = 0; r0 < tall; r0 += rowsPer) {
+    const r1 = Math.min(tall, r0 + rowsPer), ids = new Map(), pos = [], nor = [], colr = [], idx = [], high = new Map();
+    const snow = (x, z, key) => { let h = high.get(key); if (h === undefined) high.set(key, h = groundAt(x, z)); return h; };
+    const vertex = (a, b, i, j) => {
+      const key = b * px + a; let id = ids.get(key);
+      if (id !== undefined) return id;
+      const x = sx.P[a], z = sz.P[b], fx = (x - X[i]) / (X[i + 1] - X[i]), fz = (z - Z[j]) / (Z[j + 1] - Z[j]), p = j * cx + i;
+      const read = (arr, n, o) => (arr[p * n + o] * (1 - fx) + arr[(p + 1) * n + o] * fx) * (1 - fz) + (arr[(p + cx) * n + o] * (1 - fx) + arr[(p + cx + 1) * n + o] * fx) * fz;
+      const w = weight(i, j, x, z); let y = read(H, 1, 0), nx = read(m.nor, 3, 0), ny = read(m.nor, 3, 1), nz = read(m.nor, 3, 2);
+      if (w > 0) {
+        y = lerp(y, snow(x, z, key), w);
+        const xa = sx.P[a - 1], xb = sx.P[a + 1], za = sz.P[b - 1], zb = sz.P[b + 1];
+        const hx = (snow(xb, z, key + 1) - snow(xa, z, key - 1)) / (xb - xa), hz = (snow(x, zb, key + px) - snow(x, za, key - px)) / (zb - za), l = 127 / Math.hypot(hx, 1, hz);
+        nx = lerp(nx, -hx * l, w); ny = lerp(ny, l, w); nz = lerp(nz, -hz * l, w);
+      }
+      const l = 127 / Math.hypot(nx, ny, nz);
+      ids.set(key, id = pos.length / 3); pos.push(x, y, z); nor.push(Math.round(nx * l), Math.round(ny * l), Math.round(nz * l));
+      for (let o = 0; o < 3; o++) colr.push(read(m.colr, 3, o));
+      return id;
+    };
+    const skirt = (v, v2) => {
+      const d = pos.length / 3;
+      for (const s of [v, v2]) { pos.push(pos[s * 3], pos[s * 3 + 1] - 0.5, pos[s * 3 + 2]); nor.push(nor[s * 3], nor[s * 3 + 1], nor[s * 3 + 2]); colr.push(colr[s * 3], colr[s * 3 + 1], colr[s * 3 + 2]); }
+      idx.push(v, v2, d, v2, d + 1, d, v, d, v2, v2, d, d + 1);
+    };
+    for (let j = r0; j < r1; j++) for (let i = 0; i < wide; i++) {
+      if (!mine(i, j)) continue;
+      const a0 = sx.first[i], a1 = sx.first[i + 1], b0 = sz.first[j], b1 = sz.first[j + 1];
+      for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) { const p = vertex(a, b, i, j), q = vertex(a + 1, b, i, j), s = vertex(a, b + 1, i, j), t = vertex(a + 1, b + 1, i, j); idx.push(p, s, q, q, s, t); }
+      for (let a = a0; a < a1; a++) { if (!mine(i, j - 1)) skirt(vertex(a, b0, i, j), vertex(a + 1, b0, i, j)); if (!mine(i, j + 1)) skirt(vertex(a, b1, i, j), vertex(a + 1, b1, i, j)); }
+      for (let b = b0; b < b1; b++) { if (!mine(i - 1, j)) skirt(vertex(a0, b, i, j), vertex(a0, b + 1, i, j)); if (!mine(i + 1, j)) skirt(vertex(a1, b, i, j), vertex(a1, b + 1, i, j)); }
+    }
+    if (!idx.length) continue;
+    const mesh = new THREE.Mesh(snowGeo(Float32Array.from(pos), Int8Array.from(nor), Uint8Array.from(colr), idx), material); setup(mesh); mesh.name = "shaped snow"; group.add(mesh);
+    tris += idx.length / 3;
   }
-  const pm = meshFrom(Xp, Zp, Hp, (a, b, _n, out) => { cell(a, b); for (let o = 0; o < 3; o++) out[o] = read(m.colr, 3, o) / 255; });
-  for (let b = 0; b < pz; b++) for (let a = 0; a < px; a++) {
-    const n = (b * px + a) * 3, w = W[b * px + a];
-    if (w >= 1) continue;
-    cell(a, b);
-    const nx = lerp(read(m.nor, 3, 0), pm.nor[n], w), ny = lerp(read(m.nor, 3, 1), pm.nor[n + 1], w), nz = lerp(read(m.nor, 3, 2), pm.nor[n + 2], w), l = Math.hypot(nx, ny, nz) / 127;
-    pm.nor[n] = Math.round(nx / l); pm.nor[n + 1] = Math.round(ny / l); pm.nor[n + 2] = Math.round(nz / l);
-  }
-  const rim = [];
-  for (let a = 0; a < px; a++) rim.push(a);
-  for (let b = 1; b < pz; b++) rim.push(b * px + px - 1);
-  for (let a = px - 2; a >= 0; a--) rim.push((pz - 1) * px + a);
-  for (let b = pz - 2; b > 0; b--) rim.push(b * px);
-  const all = nv + rim.length, pos = new Float32Array(all * 3), nor = new Int8Array(all * 3), colr = new Uint8Array(all * 3), idx = [];
-  pos.set(pm.pos); nor.set(pm.nor); colr.set(pm.colr);
-  for (let b = 0; b < pz - 1; b++) for (let a = 0; a < px - 1; a++) { const p = b * px + a, q = p + 1, s = p + px, t = s + 1; idx.push(p, s, q, q, s, t); }
-  rim.forEach((v, r) => {
-    const d = nv + r, r2 = (r + 1) % rim.length, v2 = rim[r2], d2 = nv + r2;
-    pos[d * 3] = pos[v * 3]; pos[d * 3 + 1] = pos[v * 3 + 1] - 0.5; pos[d * 3 + 2] = pos[v * 3 + 2];
-    for (let o = 0; o < 3; o++) { nor[d * 3 + o] = nor[v * 3 + o]; colr[d * 3 + o] = colr[v * 3 + o]; }
-    idx.push(v, v2, d, v2, d2, d, v, d, v2, v2, d, d2);
-  });
-  const mesh = new THREE.Mesh(snowGeo(pos, nor, colr, idx), material); setup(mesh); mesh.name = "shaped snow"; group.add(mesh);
-  return idx.length / 3;
+  return tris;
 }
 
 // ---------- the mountain you ski on ----------
 export function buildTerrain(material, opts = {}) {
   const k = opts.lite ? 1.7 : 1;
-  const X = ruler(-135, 126, -X_HALF, X_HALF, (opts.lite ? 1.2 : 2) * k, 6.5 * k, 1.1), Z = ruler(-70, 1630, Z_MIN, Z_MAX, (opts.lite ? 2 : 3) * k, 5 * k, 1.1);
+  const X = ruler(...FINE, -X_HALF, X_HALF, (opts.lite ? 1.4 : 2.3) * k, 6.5 * k, 1.1), Z = ruler(-70, 1630, Z_MIN, Z_MAX, (opts.lite ? 2 : 3) * k, 5 * k, 1.1);
   const cx = X.length, cz = Z.length, H = new Float32Array(cx * cz);
   for (let j = 0; j < cz; j++) for (let i = 0; i < cx; i++) H[j * cx + i] = groundAt(X[i], Z[j]);
   const at = (i, j) => H[clamp(j, 0, cz - 1) * cx + clamp(i, 0, cx - 1)];
@@ -156,29 +189,28 @@ export function buildTerrain(material, opts = {}) {
     const reach = (X[clamp(i + di, 0, cx - 1)] - X[clamp(i - di, 0, cx - 1)] + Z[clamp(j + dj, 0, cz - 1)] - Z[clamp(j - dj, 0, cz - 1)]) / 4;
     return (ring - at(i, j)) / Math.max(reach, 0.5);
   };
-  // the stretches of the course that are meshed finely, as whole cells of this mesh
-  const fine = opts.lite ? 0.9 : 0.5, cuts = [];
+  // which cells of this mesh are meshed finely instead, and how finely. Where two stretches want the same cell, the finer one has it
+  const patches = [...PATCHES, ...HIT_PATCHES], fines = [...new Set(patches.map((p) => p.fine))].sort((a, b) => b - a), wide = cx - 1, level = new Uint8Array(wide * (cz - 1));
   const below = (C, v) => { let i = 0; while (i < C.length - 2 && C[i + 1] <= v) i++; return i; };
-  const above = (C, v) => { let i = C.length - 1; while (i > 1 && C[i - 1] >= v) i--; return i; };
-  // two of them side by side can share rows. One behind the other, the second starts where the first ends
-  for (const p of [...PATCHES, ...HIT_PATCHES].sort((a, b) => a.z0 - b.z0)) {
-    const c = { i0: below(X, p.x0 - RIM), i1: above(X, p.x1 + RIM), j0: below(Z, p.z0 - RIM), j1: above(Z, p.z1 + RIM), zs: p.zs || [] };
-    for (const o of cuts) if (o.i0 < c.i1 && c.i0 < o.i1) c.j0 = Math.max(c.j0, o.j1);
-    if (c.j1 > c.j0) cuts.push(c);
+  for (const p of patches) {
+    const own = fines.indexOf(p.fine) + 1, i1 = below(X, p.x1 + RIM), j1 = below(Z, p.z1 + RIM);
+    for (let j = below(Z, p.z0 - RIM); j <= j1; j++) for (let i = below(X, p.x0 - RIM); i <= i1; i++) level[j * wide + i] = Math.max(level[j * wide + i], own);
   }
-  const whole = (i, j) => { for (const c of cuts) if (i >= c.i0 && i < c.i1 && j >= c.j0 && j < c.j1) return false; return true; };
+  const whole = (i, j) => !level[j * wide + i];
   const m = meshFrom(X, Z, H, (i, j, _k, out) => {
     const x = X[i], z = Z[j];
-    out[0] = rockAt(x, z);                                                                                               // where rock may break through
+    const s = surfaceAt(x, z);
+    out[0] = s.ice;                                                                                                      // where the wind has scoured it to ice
     out[1] = clamp(1 - Math.max(0, hollow(i, j, 3, 2)) * 2.4 - Math.max(0, hollow(i, j, 14, 9)) * 1.6, 0.45, 1);         // sky hidden by the land around
-    out[2] = Math.min(1 - 0.5 * groomed(x, z), 1 - 0.25 * packed(x, z));                                                                                 // 1 deep snow, 0.5 where the piste machine has been
+    out[2] = Math.min(1 - 0.5 * groomed(x, z) * (1 - 0.32 * s.compacted), 1 - 0.25 * packed(x, z));                       // 1 deep snow, 0.5 where the piste machine has been, a little more where that has been skied out
   }, whole);
   const group = new THREE.Group(); group.name = "terrain";
   // the land's own long shadows come from bakeHorizon(); only things standing on the snow go in the shadow map
   const setup = (mesh) => { mesh.receiveShadow = true; mesh.castShadow = false; };
   strips(m, 44, material, group, setup);
-  let tris = (cx - 1) * (cz - 1) * 2;
-  for (const c of cuts) tris += shaped(m, X, Z, H, c, fine, material, group, setup) - (c.i1 - c.i0) * (c.j1 - c.j0) * 2;
+  let tris = 0;
+  for (const v of level) if (!v) tris += 2;
+  fines.forEach((fine, n) => { tris += shaped(m, X, Z, H, level, n + 1, fine * (opts.lite ? 1.8 : 1), new Set(patches.filter((p) => p.fine === fine).flatMap((p) => p.zs || [])), 44, material, group, setup); });
   return { group, tris };
 }
 

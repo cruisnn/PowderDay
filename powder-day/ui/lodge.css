@@ -16,7 +16,7 @@
 .walk-head,.walk-links,.walk-friends,.walk-prompt,.walk-hint {
   border: 1px solid var(--line); background: var(--night); border-radius: 12px; box-shadow: 0 4px 14px #050c1530;
 }
-.walk-head { left: var(--left); padding: .75rem 1rem; }
+.walk-head { left: calc(var(--left) + 5.75rem); padding: .75rem 1rem; }
 .walk-head h1 { font-size: 1.3rem; }
 .walk-status { padding-left: .75rem; border-left: 1px solid #fff5; color: var(--warm); }
 .walk-tools { right: var(--right); }

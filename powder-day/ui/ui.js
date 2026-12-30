@@ -5,7 +5,7 @@ import { h, bin } from "./parts/dom.js";
 import { openSheet } from "./parts/sheet.js";
 import { titleView } from "./views/title.js";
 import { lodgeView, inspectPanel } from "./views/lodge.js";
-import { villageView } from "./views/village.js";
+import { villageView, signpostMenu } from "./views/village.js";
 import { hudView } from "./views/hud.js";
 import { summitView } from "./views/summit.js";
 import { hutView } from "./views/hut.js";
@@ -16,17 +16,18 @@ import { sillPanel } from "./views/sill.js";
 import { storyPanel } from "./views/story.js";
 import { boardPanel } from "./views/board.js";
 import { trainingPanel } from "./views/training.js";
-import { squarePanel } from "./views/square.js";
+import { squarePanel, creatorView } from "./views/square.js";
 
 const here = new URL("./", import.meta.url);
 const FONTS = "https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Saira:wdth,wght@75..100,500..800&display=swap";
 
 // Loading and title share one ticket, so the ticket stays up while the word on it changes.
 const VIEWS = {
-  loading: ["title", titleView], title: ["title", titleView], base: ["village", villageView], lodge: ["lodge", lodgeView], patio: ["patio", lodgeView], lift: ["lift", hudView],
+  loading: ["title", titleView], title: ["title", titleView], creator: ["creator", creatorView], base: ["village", villageView], lodge: ["lodge", lodgeView], patio: ["patio", lodgeView], lift: ["lift", hudView],
   top: ["summit", summitView], gate: ["hut", hutView], run: ["run", hudView], finish: ["finish", finishView]
 };
-const PANELS = { inspect: inspectPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel, square: squarePanel };
+const PANELS = { inspect: inspectPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel, square: squarePanel,
+  signpost: (ctx) => ({ label: "Village Signpost", small: true, el: signpostMenu(ctx) }) };
 const PLACES = ["lodge", "shelf", "story", "square"]; // village places that open a panel when the camera arrives
 
 export function mountUI(root, game, { content, safety, save, picture = null, flags = {} }) {
@@ -83,6 +84,10 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
     close: (name) => { const p = panels.find((x) => x.name === name); if (p) p.close(); },
     closeAll: () => { for (const p of [...panels].reverse()) p.close(true, "phase"); }
   };
+  const menuBtn = h("button.tab.tab--menu", { type: "button", "aria-label": "Signpost Menu", onclick: () => ctx.open("signpost") }, "Menu");
+  const paintMenu = () => { menuBtn.hidden = ["loading", "title", "creator"].includes(state.phase); };
+  paintMenu();
+  el.append(menuBtn);
 
   // ---------- which view is up ----------
   let current = null;
@@ -114,7 +119,8 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
   // ---------- the engine ----------
   let result = null, ready = false;
   undo.add(game.on("finish", (r) => { result = r; if (current && current.name === "finish") current.view.result && current.view.result(r); }));
-  undo.add(game.on("phase", ({ phase, from }) => { if (phase === "run" || phase === "lift") result = null; if (ready) show(phase, from); }));
+  undo.add(game.on("phase", ({ phase, from }) => { if (phase === "run" || phase === "lift") result = null; paintMenu(); if (ready) show(phase, from); }));
+  undo.add(game.on("run", ({ words }) => { if (words) say(words); }));
   undo.add(game.on("place", ({ place }) => { if (ready && state.phase === "base") arrive(place); }));
   undo.add(game.on("pause", ({ paused }) => {
     if (!ready) return;

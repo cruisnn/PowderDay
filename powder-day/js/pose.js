@@ -39,8 +39,8 @@ const BALL = make((o) => { put(o, 0, 0, 0.14, 0.84); trunk(o, [0, 0, 32], [0, 0,
 const BACKBALL = make((o) => {
   put(o, 0, 0, 0.04, 0.88);
   trunk(o, [0, 0, 10], [0, 0, -6], [0, 0, -18], [0, 0, -42]);
-  both(o, [0.16, 0.29, 0.43], [3, 0, 16], [0.16, -1, 0],
-    [0.54, 0.36, 1.68], [1, 0.1, -0.32], [0.46, 0.82, 0.31]);
+  both(o, [0.16, -0.025, 0.42], [0, 0, 7], [0.16, -1, 0],
+    [0.69, 0.19, 1.56], [1, 0.1, -0.32], [0.46, 0.82, 0.31]);
 });
 const STEEL = make((o) => { put(o, 0, 0, 0.13, 0.75); trunk(o, [0, 0, 20], [0, 0, 30], [0, 0, 34], [0, 0, 8]); both(o, [0.17, 0, ANKLE], [0, 0, 0], [0.05, -1, 0], [0.64, -0.16, 1.02], [0.6, 0.6, -0.6], [0.6, 0.6, -0.4]); });
 const CHEER = make((o) => { put(o, 0, 0, 0.05, 0.92); trunk(o, [0, 0, 4], [0, 0, 2], [0, 0, 0], [0, 0, -10]); both(o, [0.15, 0, ANKLE], [3, 0, 0], [0.1, -1, 0], [0.42, -0.1, 1.86], [1, 0.2, -0.2], [0.3, 0.1, 1]); });
@@ -71,24 +71,44 @@ function skid(o, g, deep) {
     put(o, i + 3, yaw, -g * 30, 0); put(o, i + 6, 0.05 * s, -1, 0); put(o, i + 9, s * 0.54, s * g > 0 ? -0.28 : -0.44, 0.9); put(o, i + 12, s * 0.8, 0.5, -0.4); put(o, i + 15, s * 0.3, 0.7, -0.6);
   }
 }
-// the grabs: how the body folds, which hand (+ left), whose ski, and where on it
+// One independent ankle target per ski. Contact is in ski-local coordinates.
 const GRAB = {
-  none: { hand: -1, foot: -1, at: [-0.075, 0.03, -0.1], f(o) { fold(o, 16, 0); } },
-  left: { hand: -1, foot: 1, at: [0.075, -0.3, -0.1], f(o) { fold(o, 5, 0); o[18] = -16; o[36] = 10; o[33] = -0.09; o[15] = 0.09; } },
-  right: { hand: -1, foot: -1, at: [-0.075, 0.24, -0.1], f(o) { fold(o, 20, 18); o[16] += 0.2; o[34] += 0.2; } },
-  up: { hand: -1, foot: -1, at: [-0.05, -0.86, 0.0], f(o) { fold(o, 6, -36); o[16] -= 0.1; o[34] -= 0.1; o[17] -= 0.05; o[35] -= 0.05; } },
-  down: { hand: -1, foot: -1, at: [-0.05, 0.74, -0.09], f(o) { fold(o, 22, 40); o[16] += 0.12; o[34] += 0.12; o[14] = -6; } }
+  none:  { hand: -1, foot: -1, at: [-.068, .015, -.103], lean: 21, pitch: 0 },
+  left:  { hand:  1, foot: -1, at: [ .065,-.405, -.103], lean: -13, pitch: -6 },
+  right: { hand: -1, foot: -1, at: [-.06, .205, -.103], lean: 26, pitch: 15 },
+  up:    { hand: -1, foot: -1, at: [-.04,-.86, -.053], lean: 12, pitch: -49 },
+  down:  { hand: -1, foot: -1, at: [-.05, .72, -.068], lean: 24, pitch: 50 }
 };
-function fold(o, lean, tip) {
-  put(o, 0, 0, 0.14, 0.86); trunk(o, [0, lean * 0.7, 30], [0, lean, 56], [-10, lean * 1.2, 68], [0, 4, 24]);
-  both(o, [0.13, -0.05, 0.58], [0, 0, tip], [0.22, -1, 0], [0.77, 0.12, 1.46], [0.7, 0.6, -0.3], [0.7, 0.7, 0.1]);
-  put(o, 42, -0.3, -0.1, 0.5); put(o, 45, -0.9, 0.3, 0.1); put(o, 48, -0.25, 1, 0.1);     // the hand that is on its way down
+function skiGrab(o, g, back) {
+  const lean = g.lean, fold = g === GRAB.down ? 32 : 64;
+  put(o, 0, 0, .12, .86);
+  trunk(o, [0, lean * .42, lerp(27, 9, back)], [0, lean, lerp(fold * .83, 6, back)],
+    [-g.hand * 8, lean * 1.2, lerp(fold, 2, back)], [0, 4, lerp(26, -24, back)]);
+  both(o, [.16, -.066, .49], [0, 0, g.pitch], [.08, -1, 0],
+    [.73, .08, 1.33], [.78, .42, -.2], [.66, .7, .1]);
+  const hand = g.hand > 0 ? 24 : 42;
+  put(o, hand, g.hand * .32, -.16, .62);
+  put(o, hand + 3, g.hand * .9, .3, .1);
+  put(o, hand + 6, g.hand * .25, 1, .1);
+  o[35] = .57;
+  if (g === GRAB.left) {
+    o[18] = -24; o[36] = 24; o[17] = .44; o[35] = .58;
+    o[21] = .42; o[39] = -.42; // keep knees separate above the X
+  } else if (g === GRAB.right) {
+    o[15] = .065; o[33] = -.29; o[18] = o[36] = -19;
+    o[21] = o[39] = -.15;
+  } else if (g === GRAB.up) {
+    o[20] = -14; o[34] = -.15; o[33] = -.22; o[35] = .46;
+  } else if (g === GRAB.down) {
+    o[18] = o[36] = 14; o[16] = o[34] = -.025; o[33] = -.21;
+  }
 }
 
 // ---------- on a board ----------
 // Written with the rider facing forward and the nose of the board to their left; the whole figure is turned side on at the end.
 // The left foot slot carries the board itself: where it is, and how it is turned (swing), tipped (nose, + down) and edged (+ on the toes).
-const FEET = [["L", 1, 15, 15], ["R", -1, 33, -9]];
+const STANCES = { narrow: .22, medium: .26, wide: .31 };
+const ANGLES = { duck15: [15, -15], park12: [12, -12], allmtn: [15, -6], carve: [21, 6] };
 const riding = (o, h, turn, pelvis, a, b, c, d, L, R) => { put3(o, 0, pelvis); trunk(o, a, b, c, d); put3(o, 15, h); put3(o, 18, turn); put3(o, 33, h); put3(o, 36, turn); [L, R].forEach((q, j) => { const i = j ? 33 : 15; put(o, i + 6, q[0], 0, 0); put3(o, i + 9, q[1]); put3(o, i + 12, q[2]); put3(o, i + 15, q[3]); }); };
 const B = {
   toe: make((o) => riding(o, [0, 0, 0.032], [-6, 1, 36], [-0.045, -0.505, 0.75], [12, 0, 31], [14, 0, 28], [16, 2, 27], [78, 6, 8], [0.1, [0.35, -0.245, -0.17], [0.35, 0.75, -0.55], [0.1, -0.7, 0.7]], [0.02, [-0.29, 0.04, -0.385], [-0.6, 0.75, 0.1], [0.15, -1, 0.1]])),
@@ -132,7 +152,7 @@ const OFF = { spine: V(0, 0.008, 0.105), chest: V(0, 0, 0.16), head: V(0, -0.012
 const col = (m, i, v) => v.setFromMatrixColumn(m, i);
 // the joint between a and c, bent toward the hint
 function joint(a, c, l1, l2, hint, out) {
-  _u.subVectors(c, a); const L = Math.min(_u.length(), (l1 + l2) * 0.9995); _u.normalize();
+  _u.subVectors(c, a); const L = clamp(_u.length(), Math.abs(l1 - l2) + .001, (l1 + l2) * .9995); _u.normalize();
   const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(l1 * l1 - x * x, 0));
   _n.copy(hint).addScaledVector(_u, -hint.dot(_u)).normalize();
   return out.copy(a).addScaledVector(_u, x).addScaledVector(_n, h);
@@ -141,17 +161,24 @@ function joint(a, c, l1, l2, hint, out) {
 function limb(m, up, hinge) { _x.copy(hinge).addScaledVector(up, -hinge.dot(up)).normalize(); _z.crossVectors(_x, up); return m.makeBasis(_x, up, _z); }
 const _k = V(0, 0, 0), _e = V(0, 0, 0), _w = V(0, 0, 0), _ank = V(0, 0, 0), _hip = V(0, 0, 0), _up1 = V(0, 0, 0), _up2 = V(0, 0, 0), _hinge = V(0, 0, 0), _f = V(0, 0, 0), _g = V(0, 0, 0), _foot = [new THREE.Matrix4(), new THREE.Matrix4()], _m = new THREE.Matrix4();
 const pull = new THREE.Vector3();
-const DUCK = FEET.map(([, s, , d]) => { const m = new THREE.Matrix4(); turn(m, d, 0, 0); return at(m, V(s * 0.26, 0, 0).add(V(0, 0.064, ANKLE).applyMatrix4(m))); });
+const DUCK = new THREE.Matrix4();
+function binding(s, j, kit) {
+  const angle = (ANGLES[kit.bindingAngles] || ANGLES.duck15)[j];
+  turn(DUCK, angle, 0, 0);
+  // The binding centre sits under the arch, 64 mm ahead of the ankle.
+  _a.set(0, ANKLE, -.064).applyMatrix4(DUCK);
+  _a.x += s * (STANCES[kit.stanceWidth] || STANCES.medium);
+  return DUCK.setPosition(_a);
+}
 
 // o: a pose. W: a matrix for each bone. grip: { w, hand, foot, at } a hand on its way to the ski
-export function solve(o, W, board = false, grip = null) {
+export function solve(o, W, board = false, grip = null, kit = {}) {
   const w = (n) => W[ID[n]];
   at(turn(w("pelvis"), o[3], o[4], o[5]), _a.set(o[0], o[2], -o[1]));
   let up = w("pelvis");
   ["spine", "chest", "head"].forEach((n, j) => { _a.copy(OFF[n]).applyMatrix4(up); up = at(turn(w(n), o[TRUNK[j + 1]], o[TRUNK[j + 1] + 1], o[TRUNK[j + 1] + 2]), _a); });
   if (board) at(turn(w("board"), o[18], o[19], o[20]), _a.set(o[15], o[17], -o[16])); else w("board").identity();
-  // Bring the equipment up to the glove before solving either leg. A long
-  // reach to the tail must not stretch the elbow or separate boots from bindings.
+  // A board is rigid. On skis the free leg keeps its own target.
   pull.set(0, 0, 0);
   if (grip?.w > 0) {
     const i = grip.foot > 0 ? 15 : 33;
@@ -167,15 +194,31 @@ export function solve(o, W, board = false, grip = null) {
   SIDE.forEach(([S, s, i], j) => {
     // the leg: from the hip to where the boot is, the knee over the toes
     const foot = _foot[j];
-    if (board) foot.multiplyMatrices(w("board"), DUCK[j]); else at(turn(foot, o[i + 3], o[i + 4], o[i + 5]), _a.set(o[i], o[i + 2], -o[i + 1]).add(pull));
+    if (board) foot.multiplyMatrices(w("board"), binding(s, j, kit));
+    else at(turn(foot, o[i + 3], o[i + 4], o[i + 5]), _a.set(o[i], o[i + 2], -o[i + 1]));
     _ank.setFromMatrixPosition(foot); _hip.copy(OFF.thigh[j]).applyMatrix4(w("pelvis"));
+    if (!board && grip?.w > 0 && grip.foot === s) {
+      // Lift under the same hip. Never translate across the other leg or up through the seat.
+      _ank.y = Math.min(_hip.y - .235, _ank.y + clamp(pull.y, 0, .115));
+      _ank.z += clamp(pull.z, -.065, .065);
+      _ank.sub(_hip).clampLength(.285, (THIGH + SHIN) * .96).add(_hip);
+    }
     col(foot, 2, _f); col(foot, 0, _g);
-    if (board) _h.copy(_f).addScaledVector(col(w("board"), 0, _g), o[i + 6]); else _h.copy(_f).multiplyScalar(-o[i + 7]).addScaledVector(_g, o[i + 6]).addScaledVector(col(foot, 1, _z), o[i + 8]);
+    if (board) _h.copy(_f).addScaledVector(col(w("board"), 0, _g), o[i + 6]);
+    else {
+      // Project the toe direction onto the hip-ankle plane before adding turnout.
+      // Limit lateral bias to keep a highly pitched boot from reversing the bend.
+      _u.subVectors(_ank, _hip).normalize();
+      _h.copy(_f).addScaledVector(_u, -_u.dot(_f));
+      if (_h.lengthSq() < 1e-10) _h.crossVectors(_u, _g);
+      _h.normalize().addScaledVector(_g, clamp(o[i + 6], -.48, .48));
+    }
     joint(_hip, _ank, THIGH, SHIN, _h, _k);
     _up1.subVectors(_hip, _k).normalize(); _up2.subVectors(_k, _ank).normalize();
     // The projected toe hint already chose the knee side. Keep the hinge on
     // that side even when a steeply tipped board swings past the thigh.
     _hinge.crossVectors(_up1, _up2).normalize();
+    if (!board && _hinge.dot(_g) < 0) _hinge.negate();
     at(limb(w("thigh_" + S), _up1, _hinge), _hip); at(limb(w("shin_" + S), _up2, _hinge), _k);
     w("ski_" + S).copy(foot).setPosition(_a.copy(_k).addScaledVector(_up2, -SHIN));
   });
@@ -197,7 +240,7 @@ export function solve(o, W, board = false, grip = null) {
     const roll = w("armroll_" + S); _q.setFromUnitVectors(_a.copy(col(chest, 1, _g)), _up1); _m.makeRotationFromQuaternion(_q).multiply(_c2.extractRotation(chest));
     _q.setFromRotationMatrix(_m); _q2.setFromRotationMatrix(arm); roll.makeRotationFromQuaternion(_q.slerp(_q2, 0.5)); at(roll, sh);
     // the glove, with the pole through it
-    _u.set(o[i + 15], o[i + 17], -o[i + 16]).normalize(); if (board) { _h.copy(_up2).add(_a.set(0, 0.16, 0)).normalize(); _u.negate().addScaledVector(_h, -_u.dot(_h)).normalize(); } else { _h.copy(_up2).addScaledVector(_u, -_up2.dot(_u)).normalize(); }
+    _u.set(o[i + 15], o[i + 17], -o[i + 16]).normalize(); if (board || kit.poles === "none") { _h.copy(_up2).add(_a.set(0, 0.16, 0)).normalize(); _u.negate().addScaledVector(_h, -_u.dot(_h)).normalize(); } else { _h.copy(_up2).addScaledVector(_u, -_up2.dot(_u)).normalize(); }
     at(w("pole_" + S).makeBasis(_x.crossVectors(_u, _h), _h, _z.copy(_u).negate()), _w);
   });
   return W;
@@ -217,9 +260,21 @@ export function createBody() {
   let corkMix = 0;
   let first = true, wasBoard = false, wasGoofy = false, bump = 0, slow = 0, vyWas = 0, yWas = 0, side = 1, plant = 0, plantS = 1, lastC = 0, spinWas = 0, spinV = 0, flipWas = 0, flipV = 0, airT = 0, pivot = 0, roll = 0, tum = 0, stunT = 0, cheerT = 0, moved = false, xWas = 0, zWas = 0;
   const SIDES = { x: 0 };
-  function aim(k, t, dt, board, goofy, cross, hard, S) {
+  function aim(k, t, dt, board, goofy, cross, hard, S, kit) {
     const o = goal, v = k.v, ath = smooth(1.5, 13, v), c = clamp(-k.lean * (board && goofy ? -1 : 1), -1, 1) * (0.34 + 0.66 * smooth(4, 15, v)), ride = smooth(0.4, 2.6, v), air = k.air;
     const idle = 1 - ride, breath = Math.sin(t * 1.7) * 0.5 + 0.5;
+    if (k.walk) {
+      o.set(board && B.stand ? B.stand : STAND);
+      const gait = clamp(k.motion || 0, 0, 1), swing = Math.sin(k.stride || 0) * 0.2 * gait;
+      o[16] += swing; o[34] -= swing;
+      o[2] += Math.abs(Math.cos(k.stride || 0)) * 0.018 * gait;
+      o[12] += clamp(k.look || 0, -1.1, 1.1) / RAD;
+      if (k.carry) {
+        if (board) { put(o, 42, -0.2, -0.16, 0.98); o[18] = 78; o[45] = 0.4; }
+        else { put(o, 24, 0.16, -0.02, 1.24); put(o, 27, 0.55, 0.2, -0.2); }
+      }
+      return;
+    }
     if (Math.abs(k.lean) > 0.3) side = k.lean > 0 ? 1 : -1;
     if (board) {
       o.set(B.flat); if (c > 0) mix(o, B.toe, Math.min(1, c * 0.55 + c * c * 0.45)); else mix(o, B.heel, Math.min(1, -c * 0.55 + c * c * 0.45));
@@ -242,7 +297,10 @@ export function createBody() {
       }
       if (k.crouch > 0) mix(o, board ? B.crouch : CROUCH, k.crouch * 0.95);
       // the poles: the hand on the inside of the coming turn reaches down the hill as the edges change over
-      if (!board && lastC * c < 0 && v > 5 && !k.tuck && !k.brake && plant <= 0) { plant = 0.46; plantS = c > 0 ? 1 : 0; }
+      if (!board && kit.poles === "none") {
+        plant = 0;
+        for (const [, s, i] of SIDE) put(o, i + 9, o[0] + s * (.31 + .18 * ride), o[1] - .12 - .15 * ride, o[2] + .03 + .12 * ride);
+      } else if (!board && lastC * c < 0 && v > 5 && !k.tuck && !k.brake && plant <= 0) { plant = 0.46; plantS = c > 0 ? 1 : 0; }
       if (Math.abs(c) > 0.04) lastC = c;
       if (plant > 0) { plant -= dt; const w = Math.sin(Math.PI * clamp(1 - plant / 0.46, 0, 1)), i = plantS ? 33 : 15; nudge(o, i + 9, 0, -0.16 * w, -0.15 * w); o[i + 16] += (-0.42 - o[i + 16]) * w; o[i + 17] += (-1 - o[i + 17]) * w; }
       // what the snow does to the skis: they chatter, the head does not
@@ -266,9 +324,16 @@ export function createBody() {
         else { nudge(o, L ? 42 : 24, sp * .5, -.26 * q, .16 * q); }
       } else if (f < 0.2 && airT > 0.5) { const w = Math.min(1, (airT - 0.5) * 2) * (1 - land), a = t * 8.5; nudge(o, 24, 0, Math.sin(a) * 0.1 * w, Math.cos(a) * 0.12 * w); nudge(o, 42, 0, -Math.sin(a) * 0.1 * w, -Math.cos(a) * 0.12 * w); }
       o[4] += c * 5; o[7] += c * 5;
-      if (k.grab && k.hold) { const g = (board ? HOLD : GRAB)[k.hold] || (board ? HOLD : GRAB).none; g.f(tmp);
-        if (board) put(tmp, g.hand > 0 ? 42 : 24, -g.hand * .44, .09, .3);
-        mix(o, tmp, .99); if (sp && !board) { o[12] += sp * 40; } }
+      if (!board) {
+        const shift = sp * f * (1 - land);
+        o[18] -= shift * 18; o[36] -= shift * 18; o[10] += shift * 9;
+      }
+      if (k.grab && k.hold) {
+        const table = board ? HOLD : GRAB, g = table[k.hold] || table.none;
+        if (board) { g.f(tmp); put(tmp, g.hand > 0 ? 42 : 24, -g.hand * .44, .09, .3); }
+        else { skiGrab(tmp, g, flipV < 0 ? f : 0); tmp[12] += sp * 32; }
+        mix(o, tmp, board ? .99 : 1 - land);
+      }
     }
     if (k.sw && !k.steel) { if (board) { o[12] = -40; o[9] -= 10; } else if (!air || Math.abs(spinV) < 1) { o[6] += 14; o[9] += 30; o[12] = Math.max(o[12], 0) + 78; } }
     // the end of a run
@@ -281,7 +346,7 @@ export function createBody() {
   return {
     W: out, names: BONES, tumble: () => tum,
     // k: what the ride is doing. cross: how the slope tilts across the skis. hard: 0 powder to 1 packed snow
-    update(k, { board = false, goofy = false, dt = 0, time = 0, cross = 0, hard = 0, S = null } = {}) {
+    update(k, { board = false, goofy = false, dt = 0, time = 0, cross = 0, hard = 0, S = null, kit = S?.kit || {} } = {}) {
       const far = (k.x - xWas) ** 2 + (k.z - zWas) ** 2 > 16;
       if (first || board !== wasBoard || goofy !== wasGoofy || far) { first = true; wasBoard = board; wasGoofy = goofy; corkMix = bump = slow = 0; plant = 0; spinV = flipV = 0; airT = 0; pivot = k.air ? 0.9 : 0; grip.w = 0; tum = 0; stunT = 0; lastC = 0; }
       // how fast the snow is rising under the skis, against how fast it has been: the knees take the difference
@@ -294,7 +359,7 @@ export function createBody() {
         airT = k.air ? airT + dt : 0;
       }
       yWas = k.y; xWas = k.x; zWas = k.z; spinWas = k.spin; flipWas = k.flip; if (!k.air) { spinV *= 0.8; flipV *= 0.8; }
-      aim(k, time, dt, board, goofy, cross, hard, S);
+      aim(k, time, dt, board, goofy, cross, hard, S, kit);
       if (first) { now.set(goal); vel.fill(0); first = false; }
       else if (dt > 0) {
         const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, quick = k.stun > 0 ? 1.25 : 1;
@@ -302,7 +367,7 @@ export function createBody() {
       }
       const g = k.grab && k.hold ? (board ? HOLD : GRAB)[k.hold] || (board ? HOLD : GRAB).none : null;
       if (g) { if (grip.at !== g.at) { grip.w = 0; grip.hand = g.hand; grip.foot = g.foot || 0; grip.at = g.at; } grip.w = Math.min(1, grip.w + dt * 11); } else grip.w = Math.max(0, grip.w - dt * 9);
-      solve(now, W, board, grip);
+      solve(now, W, board, grip, kit);
       // over and round: about the middle of the body in the air, about the feet on the snow
       const e = dt > 0 ? 1 - Math.exp(-dt * 9) : 1; pivot += ((k.air ? 0.86 : 0) - pivot) * (k.air ? 1 : e);
       const down = k.stun > 0 && k.fallen !== 0; if (down) { tum = Math.min(1, tum + dt / 0.62); } else tum = 0;

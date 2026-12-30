@@ -42,7 +42,7 @@ export function lodgeView(ctx, { phase }) {
     if (p) prompt.replaceChildren(p.label, h("kbd", null, "E"));
   };
   showPrompt(state.walk.near);
-  const heading = h("h1.lop-sign", { tabindex: "-1" }, indoor ? "The Lodge" : "Village Square");
+  const heading = h("h1.lop-sign", { tabindex: "-1" }, indoor ? "The Lodge" : state.welcome ? "Welcome to Powder Day" : "Village Square");
   const status = h("span.walk-status", null, "Boots");
   const quick = (id,label,primary = false) => button(label, () => go(id), primary ? "walk-next" : "walk-link");
   const people = h("div.walk-friends", { hidden: true }, friends.map(([name],i) => quick("npc" + i,name)));
@@ -51,12 +51,22 @@ export function lodgeView(ctx, { phase }) {
     talk.setAttribute("aria-expanded", String(!people.hidden));
   }, "walk-link");
   talk.setAttribute("aria-expanded","false");
+  const welcome = h("div.welcome-card", { hidden: indoor || !state.welcome },
+    h("h2.lop-sign", null, "Welcome to Powder Day"),
+    h("p", null, "You are at the outdoor Ski and Snowboard Rack. Choose a rider, or play as a guest."),
+    button("Create / Select Rider", () => game.act("start"), "lop-btn"),
+    button("Play as Guest", () => game.act("guest"), "lop-btn lop-btn--quiet"));
+  const leftQuick = h("nav.walk-quick", { "aria-label": "Quick actions", hidden: indoor || state.welcome || !state.readyPlay },
+    button("Quick Ride (Chairlift)", () => game.act("ride"), "walk-next"),
+    button("Free Roam", () => game.act("roam"), "walk-link"));
+  const clipBtn = button(state.walk?.clipped ? "Unclip" : "Clip In", () => game.act("clip"), "tab walk-clip");
   const el = h("section.walk-view", { "aria-label": heading.textContent },
     h("header.walk-head", null, heading, status),
     h("div.walk-tools", null,
+      clipBtn,
       button("Village Signpost", () => game.act("village"), "tab"),
       h("button.tab", { type:"button", "aria-label":"Settings", onclick: () => ctx.open("settings") }, symbol("dial"))),
-    prompt, thumbstick(game),
+    welcome, leftQuick, prompt, thumbstick(game),
     h("div.walk-bottom", null,
       h("p.walk-hint", null, "WASD / arrows to walk   ·   Drag or Q / E to look"),
       people,
@@ -73,9 +83,17 @@ export function lodgeView(ctx, { phase }) {
       if (reason !== "phase" && state.phase === phase && state.inspect === id) game.act("back");
     } });
   };
+  const paintClip = on => { status.textContent = on ? "Clipped in" : state.carry ? "Carrying gear" : "Boots"; clipBtn.textContent = on ? "Unclip" : "Clip In"; };
+  paintClip(!!state.walk?.clipped);
+  const paintWelcome = () => {
+    welcome.hidden = indoor || !state.welcome;
+    leftQuick.hidden = indoor || !!state.welcome || !state.readyPlay;
+    heading.textContent = indoor ? "The Lodge" : state.welcome ? "Welcome to Powder Day" : "Village Square";
+  };
   const off = [game.on("prompt",showPrompt), game.on("inspect",show),
-    game.on("clip", on => status.textContent = on ? "Clipped in" : "Boots")];
+    game.on("clip", paintClip), game.on("welcome", paintWelcome), game.on("phase", paintWelcome)];
   if (state.inspect) show(state.inspect);
+  paintWelcome();
   return { el, focus: () => heading.focus({ preventScroll: true }), destroy: () => off.forEach(f => f()) };
 }
 
@@ -146,9 +164,13 @@ export function inspectPanel(ctx, { id }) {
   else if (id === "sill") body = sill(ctx);
   else if (id === "rack") {
     const clip = button("", () => game.act("clip"));
-    const update = on => clip.textContent = on ? "Unclip Boots" : "Clip In";
+    const park = button("", () => game.act("park"));
+    const update = on => {
+      clip.textContent = on ? "Unclip Boots" : "Clip In";
+      park.textContent = game.state.gearParked ? "Pick Up Gear" : "Park Gear on Rack";
+    };
     update(game.state.walk.clipped); view.destroy = game.on("clip",update);
-    body = h("div.rack-actions",null,clip,
+    body = h("div.rack-actions",null,clip, park,
       button("Swap Gear / Colours", () => { game.act("gear"); ctx.open("square",{ swap:true }); }, "lop-btn.lop-btn--quiet"));
   } else {
     body = h("div.friend-lines", null, h("p",null,npc[1]), h("p",null,npc[2]),

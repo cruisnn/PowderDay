@@ -216,6 +216,358 @@ export function boardBindings(node) {
     for (const p of pairs) p.o.geometry = mirrored ? p.goofy : p.regular;
   };
 }
+// Rider artwork uses a separate canvas per surface. Keep the original mark and lettering intact.
+function printKit(width, height, draw, brand) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const g = canvas.getContext("2d"), map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  draw(g);
+  if (brand) {
+    const { file, x, y, w, h } = brand;
+    const image = new Image();
+    image.onload = () => { g.drawImage(image, x, y, w, h); map.needsUpdate = true; };
+    image.src = new URL("../../assets/brand/" + file, import.meta.url).href;
+    map.addEventListener("dispose", () => { image.onload = null; });
+  }
+  return map;
+}
+function deckPrint(kit) {
+  const art = kit.deckGraphic, colour = HEX[kit.deck];
+  return printKit(256, 1536, g => {
+    g.fillStyle = colour; g.fillRect(0,0,256,1536);
+    g.strokeStyle = "#e2eef7"; g.fillStyle = "#f3f7fb"; g.lineWidth = 5;
+    if (art === "checker") {
+      for (let y = 0; y < 48; y++) for (let x = y%2; x < 8; x += 2) g.fillRect(x*32,y*32,32,32);
+    } else if (art === "topo") {
+      for (let y = -100; y < 1650; y += 25) {
+        g.beginPath();
+        for (let x = 0; x <= 256; x += 4) g.lineTo(x,y + 45*Math.sin(x*.02+y*.008) + 21*Math.sin(x*.04-y*.015));
+        g.stroke();
+      }
+    } else if (art === "birch") {
+      for (let x = 12; x < 270; x += 76) {
+        g.fillStyle = "#f5f4ee"; g.fillRect(x,0,40,1536);
+        g.fillStyle = "#192b39";
+        for (let i = 0; i < 50; i++) g.fillRect(x + (i%2)*15,i*31 + 10*Math.sin(x+i),16+8*Math.cos(i),4+i%5);
+      }
+    } else if (art === "sunset") {
+      g.rotate(-.22);
+      for (const y of [180, 1200]) ["#e6563c","#fd9166","#ffce75","#fff3d1","#4db6c5"].forEach((c,i) => {
+        g.fillStyle = c; g.fillRect(-420,y+50*i,840,48);
+      });
+    } else if (art === "lop_peaks") {
+      g.fillRect(0,110,256,315);
+      for (let i = 0; i < 3; i++) {
+        g.beginPath(); g.moveTo(0,1350+i*40); g.lineTo(128,1210+i*40); g.lineTo(256,1350+i*40); g.stroke();
+      }
+    }
+    g.fillStyle = "#0d1e31"; g.fillRect(0,0,5,1536); g.fillRect(251,0,5,1536);
+  }, art === "lop_peaks" && { file:"icon-512.png", x:8, y:147, w:240, h:240 });
+}
+
+function stickerPrint(id) {
+  return printKit(256,256,g => {
+    const disc = (x,y,r,c) => { g.fillStyle=c; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill(); };
+    const ink = "#0b1017", red = "#d64432";
+    disc(128,128,127,ink); disc(128,128,119,"white");
+    if (id === "bear") {
+      disc(68,79,26,ink); disc(188,79,26,ink); disc(128,131,78,ink);
+      for (const x of [99,157]) disc(x,116,8,"white");
+      disc(128,160,31,"#edca95"); disc(128,147,13,ink);
+    } else if (id === "japan") {
+      disc(128,106,63,red);
+      g.fillStyle=ink; g.fillRect(42,92,172,12); g.fillRect(55,120,146,10);
+      for (const x of [78,166]) g.fillRect(x,104,12,91);
+    } else if (id === "shaka") {
+      g.lineWidth=22; g.lineCap="round"; g.strokeStyle=ink;
+      g.beginPath(); g.moveTo(39,100); g.lineTo(98,178); g.lineTo(160,178); g.lineTo(212,65); g.stroke();
+      for (let x=92; x<=152; x+=30) { g.beginPath(); g.moveTo(x,104); g.lineTo(x,151); g.stroke(); }
+    } else if (id === "stripes") {
+      g.translate(128,128); g.rotate(.46);
+      [red,ink,"#1496d4"].forEach((c,i) => { g.fillStyle=c; g.fillRect(i*41-56,-93,31,186); });
+    }
+  }, id === "lop" && { file:"icon-512.png", x:48, y:48, w:160, h:160 });
+}
+
+const capePrint = () => printKit(768,1024,g => {
+  g.fillStyle="#10233b"; g.fillRect(0,0,768,1024);
+  g.fillStyle="#60d6fc"; g.fillRect(0,900,768,24); g.fillRect(0,942,768,10);
+  g.fillStyle="white"; g.fillRect(0,625,768,172);
+  g.textAlign="center"; g.font="900 178px sans-serif";
+  g.fillText("I",284,289); g.fillStyle="#f56668"; g.fillText("♥",432,289);
+  g.fillStyle="white"; g.font="900 151px sans-serif"; g.fillText("POWDER",384,475,698);
+}, { file:"wordmark.png", x:30, y:647, w:708, h:708*361/1988 });
+
+// A curved, edged deck in the foot frame (+z nose). The centre notch shortens only the tail.
+function deckShape(board, kit) {
+  const type = board ? kit.boardType : kit.skiType, width = board ? kit.boardWidth : kit.skiWidth;
+  const powder = type === "powder", twin = type === "park";
+  const half = (board ? .143 : .057) * (powder ? 1.23 : twin ? .91 : 1) * (width === "wide" ? 1.18 : width === "narrow" ? .84 : 1);
+  const length = board ? 1.56 : 1.86, centre = twin ? 0 : powder ? .125 : .07;
+  const vertices = [], uv = [], triangles = [], rows = 64, cols = 12, stride = cols+1, layer = stride*(rows+1);
+  for (let side = 0; side < 2; side++) for (let j=0; j<=rows; j++) {
+    const v = j/rows, d = Math.abs(v*2-1), nose = v>.5;
+    const end = smooth(.76,1,d), rocker = smooth(powder && nose ? .57 : .74,1,d);
+    const radius = Math.sqrt(1 - .96 * smooth(.86,1,d)**2);
+    const flare = 1 + .14*d*d + (powder ? .14*(v*2-1) : 0);
+    const y = (board ? .022 : -.111) + rocker * (nose ? powder ? .188 : .112 : twin ? .112 : .052) - side * .022;
+    for (let i=0; i<=cols; i++) {
+      const u = i/cols, x = 2*u-1, fork = board && powder && !nose;
+      vertices.push(x*half*flare*(fork ? 1 : radius), y,
+        centre + (v-.5)*length + (fork ? .145*end*(1-Math.abs(x)) : 0));
+      uv.push(u,v);
+      if (i && j) {
+        const n = side*layer+j*stride+i;
+        if (side) triangles.push(n-stride-1,n-stride,n,n-stride-1,n,n-1);
+        else triangles.push(n-stride-1,n,n-stride,n-stride-1,n-1,n);
+      }
+    }
+  }
+  const wall = (a,b) => triangles.push(a,b,b+layer,a,b+layer,a+layer);
+  for (let j=0; j<rows; j++) { wall(j*stride,(j+1)*stride); wall((j+1)*stride+cols,j*stride+cols); }
+  for (let i=0; i<cols; i++) { wall(i+1,i); wall(rows*stride+i,rows*stride+i+1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(triangles); geo.computeVertexNormals();
+  return geo;
+}
+
+// The shoulder seam stays fixed. Wind moves progressively more fabric toward the hem.
+function flutter(mesh, k, t, scarf, calm) {
+  const a = mesh.geometry.attributes.position, uv = mesh.geometry.attributes.uv;
+  const gust = clamp(k.v/25 + (k.air ? .47 : 0),0,1), wave = calm ? .15 : 1;
+  for (let i=0; i<a.count; i++) {
+    const x = .5-uv.getX(i), v = 1-uv.getY(i), sail = v*(scarf ? .52 : .93);
+    const curl = Math.sin(12*x+v*4+t*2)*.025 + Math.sin(9*v-7*t+x*4)*(.026+gust*.088);
+    const lift = gust*.84 + wave*curl;
+    a.setXYZ(i, x*(scarf ? .095 : .38+.32*v) + sail*(.29*k.lean+wave*.055*Math.sin(3*t-6*v)),
+      -sail*(1-.73*lift), -.21*Math.sin(Math.min(1,v*4)*Math.PI/2) - sail*(.09+lift+wave*curl));
+  }
+  a.needsUpdate = true; mesh.geometry.computeVertexNormals();
+}
+
+// The two imported characters share their source geometry with the lodge. Only change
+// mesh instances on the riding clone. Board boots need independent solver frames.
+export function riderGear(body, board) {
+  for (const s of ["L","R"]) {
+    if (board) {
+      const foot = new THREE.Group(); foot.name = "ski_"+s; body.add(foot);
+    } else {
+      // Preserve the wrist frame when the skier drops the poles.
+      const pole = body.getObjectByName("pole_"+s), hand = new THREE.Group();
+      hand.name = "hand_"+s;
+      pole.parent.add(hand); hand.add(pole);
+      pole.position.set(0,0,0); pole.quaternion.identity(); pole.scale.setScalar(1);
+    }
+  }
+  const nodes = Object.fromEntries(BONES.map(name => [name, body.getObjectByName(name.replace("pole_","hand_"))]));
+  const stock = [];
+  body.traverse(o => {
+    if (!o.isMesh) return;
+    const joint = JOINT.test(o.name) ? o.name : o.parent.name;
+    stock.push({ o, joint, material:o.material, scale:o.scale.clone() });
+  });
+  let previous, keys, cape, tail;
+  const pieces = [], materials = new Map();
+  function clear() {
+    for (const mesh of pieces) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+    for (const m of materials.values()) { m.map?.dispose(); m.dispose(); }
+    materials.clear(); pieces.length = 0; cape = tail = null;
+  }
+  function fit(kit) {
+    if (previous && keys.every(key => previous[key] === kit[key])) return;
+    previous = { ...kit }; keys = Object.keys(kit);
+    clear();
+    function paint(key, extras = {}) {
+      if (!materials.has(key)) {
+        const m = new THREE.MeshStandardMaterial({ color: HEX[kit[key]] || HEX[key] || 0xffffff, roughness:.68, ...extras });
+        hook(m, { key:"gear", defines:{ LOP_NO_FLOOR:"" } });
+        materials.set(key,m);
+      }
+      return materials.get(key);
+    }
+    const attach = (bone, geo, colour, x=0, y=0, z=0) => {
+      const mesh = new THREE.Mesh(geo, typeof colour === "string" ? paint(colour) : colour);
+      mesh.position.set(x,y,z); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+      nodes[bone].add(mesh); pieces.push(mesh);
+      return mesh;
+    };
+    const box = (b,c,x,y,z,w,h,d) => attach(b,new THREE.BoxGeometry(w,h,d),c,x,y,z);
+    const oval = (b,c,x,y,z,w,h,d) => attach(b,new THREE.SphereGeometry(1,20,12).scale(w,h,d),c,x,y,z);
+    const band = (b,c,y,w,h,d,z=0) => attach(b,new THREE.CylinderGeometry(w,w,h,32).scale(1,1,d/w),c,0,y,z);
+    const jacket = kit.jacketStyle, pants = kit.pantsStyle, helmet = kit.head === "helmet";
+    const cut = jacket === "anorak" ? 1.17 : jacket === "coach" ? 1.1 : 1;
+    const leg = pants === "slim" ? .82 : pants === "baggy" ? 1.24 : pants === "cargo" ? 1.11 : 1;
+    const noPoles = board || kit.poles === "none";
+    if (!board) for (const s of ["L","R"]) body.getObjectByName("pole_"+s).visible = !noPoles;
+    for (const { o, joint, material, scale } of stock) {
+      const name = material.name;
+      o.visible = true; o.material = material; o.scale.copy(scale);
+      if (joint === "head") {
+        o.visible = helmet && ["helmet","cable","rubber"].includes(name);
+        if (name === "helmet") o.material = paint("helmet");
+      } else if (joint === "board" || joint.startsWith("ski_")) o.visible = false;
+      else if (/^(pole|hand)_/.test(joint)) {
+        o.visible = !noPoles && name !== "pants";
+        if (kit.poles === "short_park") o.scale.z *= .76;
+        if (name === "ski") o.material = paint("bindings");
+      } else if (/^(thigh|shin)_/.test(joint)) {
+        o.scale.x *= leg; o.scale.z *= leg;
+      } else if (name === "jacket" && ["spine","chest"].includes(joint)) {
+        o.scale.x *= cut; o.scale.z *= cut;
+      }
+    }
+    // Warm layers, pockets and seams follow their own joints through the tuck.
+    band("spine","trim",-.128,.226*cut,.042,.187*cut);
+    box("chest","trim",0,.102,.175*cut,.014,.36,.011);
+    if (jacket === "anorak") {
+      box("spine","jacket",0,.06,.197,.37,.176,.072);
+      box("spine","trim",0,.136,.234,.34,.016,.008);
+      for (const s of [-1,1]) box("spine","trim",.151*s,.045,.235,.015,.104,.009).rotation.z = -.36*s;
+    } else if (jacket === "puffer") {
+      for (let i=0;i<6;i++) oval(i<2 ? "spine" : "chest","jacket",0,i<2 ? -.07+.105*i : -.018+.09*(i-2),-.012,.26,.082,.206);
+    } else if (jacket === "coach") {
+      band("spine","jacket",-.018,.254,.26,.205);
+      for (const s of [-1,1]) box("chest","trim",s*.079,.254,.123,.129,.09,.044).rotation.z = s*.55;
+      for (let i=0;i<4;i++) oval("chest","snow",0,i*.062,.198,.012,.012,.008);
+    }
+    if (pants === "bib") {
+      box("chest","pants",0,-.042,.191*cut,.326,.284,.055);
+      for (const s of [-1,1]) {
+        box("chest","pants",s*.117,.184,.188*cut,.05,.238,.032).rotation.z = -.13*s;
+        box("chest","trim",s*.113,.133,.21*cut,.059,.04,.013);
+      }
+    }
+    // Keep the face continuous under whichever headwear and lens pair is fitted.
+    const skin = paint("face",{ color:0xbc815f });
+    oval("head",skin,0,.125,.038,.083,.114,.104);
+    oval("head",skin,0,.116,.139,.013,.022,.018);
+    oval("head","night",0,.025,.02,.101,.079,.107);
+    oval("head","night",0,.077,.068,.079,.033,.077);
+    if (helmet) {
+      if (kit.helmetSticker !== "none") {
+        const badge = paint("badge",{ map:stickerPrint(kit.helmetSticker),alphaTest:.45 });
+        for (const s of [-1,1]) {
+          const patch = attach("head",new THREE.PlaneGeometry(.085,.085,12,12),badge,s*.115,.202,.012);
+          const p = patch.geometry.attributes.position;
+          for (let i=0;i<p.count;i++) p.setZ(i,-4*(p.getX(i)**2+p.getY(i)**2));
+          patch.geometry.computeVertexNormals();
+          patch.rotation.set(0,s*Math.PI/2,s*.32,"ZXY");
+        }
+      }
+      if (kit.helmetTopper === "cam") {
+        box("head","night",0,.302,.026,.037,.055,.037);
+        box("head","night",0,.348,.028,.086,.06,.045);
+        oval("head","lens",.019,.35,.054,.021,.021,.009);
+      } else if (kit.helmetTopper === "mohawk") {
+        for (let j=-4;j<=4;j++) attach("head",new THREE.ConeGeometry(.031,.113,6),"torii",0,.324-.003*j*j,.026+j*.03).rotation.x = j*.135;
+      } else if (kit.helmetTopper === "ears" || kit.helmetTopper === "horns") {
+        const ear = kit.helmetTopper === "ears";
+        for (const s of [-1,1]) attach("head",new THREE.ConeGeometry(ear ? .055 : .035,ear ? .105 : .17,ear ? 4 : 12),
+          ear ? "trim" : "snow",s*.089,.278,0).rotation.z = -s*(ear ? .22 : .63);
+      }
+    } else {
+      oval("head","helmet",0,.203,.022,.11,.079,.123);
+      band("head","helmet",.202,.112,.056,.13,.019);
+      if (kit.head === "cap") oval("head","helmet",0,.194,.144,.107,.012,.091);
+      else {
+        band("head","trim",.189,.115,.016,.132,.019);
+        oval("head","trim",0,.296,.016,.039,.039,.039);
+      }
+    }
+    const lens = paint("glass",{ color:HEX[kit.lens], roughness:.16, metalness:.28 });
+    const eye = kit.eyewear, goggles = eye.startsWith("goggles");
+    for (const s of [-1,1]) box("head","night",s*.092,.152,.054,.012,goggles ? .036 : .011,.176).rotation.y = -.115*s;
+    if (eye === "goggles_cyl" || eye === "sunnies_sport") {
+      const wide = eye === "goggles_cyl";
+      for (const frame of [true,false]) {
+        const r = frame ? .104 : .107;
+        const screen = new THREE.CylinderGeometry(r,r,wide ? .079 : .048,28,1,true,-1.15,2.3);
+        const p = screen.attributes.position;
+        for (let i=0;i<p.count;i++) {
+          const u = p.getX(i)/r;
+          p.setY(i,p.getY(i)*(1-.16*u*u)*(frame ? 1.22 : 1) + (p.getY(i)<0 ? .017*Math.exp(-u*u*24) : 0));
+        }
+        attach("head",screen,frame ? "night" : lens,0,.153,.059);
+      }
+    } else if (eye === "goggles_sph") {
+      oval("head",lens,0,.156,.11,.108,.052,.065);
+    } else {
+      box("head","night",0,.151,.153,.038,.009,.013);
+      for (const s of [-1,1]) {
+        const w = goggles ? .049 : .038, h = goggles ? .041 : .033;
+        for (const rim of [true,false]) {
+          const r = rim ? 1.16 : 1, z = rim ? .135 : .142;
+          const shade = eye === "sunnies_wayfarer"
+            ? box("head",rim ? "night" : lens,s*.046,.147,z,.075*r,.058*r,.013)
+            : oval("head",rim ? "night" : lens,s*.046,.147,z,w*r,h*r,.012);
+          shade.rotation.y = s*.32;
+          if (goggles) shade.rotation.z = s*.21;
+        }
+      }
+    }
+    if (kit.scarf !== "none") {
+      const knit = kit.scarf === "scarf";
+      band("head","scarfColour",.028,.126,.122,.15,.016);
+      if (knit) {
+        for (let i=0;i<3;i++) oval("head","scarfColour",0,.008+.032*i,.144,.036,.167);
+        tail = attach("chest",new THREE.PlaneGeometry(1,1,4,16),paint("knit",{color:HEX[kit.scarfColour],side:THREE.DoubleSide}),.178,.27,-.145);
+      }
+    }
+    if (kit.specialCape === "lop_cape") {
+      cape = attach("chest",new THREE.PlaneGeometry(1,1,16,24),paint("cape",{map:capePrint(),side:THREE.DoubleSide}),0,.256,-.18);
+      cape.name = "lop_cape";
+    }
+    const graphic = paint("deckPrint",{map:deckPrint(kit),roughness:.38});
+    if (board) attach("board",deckShape(true,kit),graphic).name = "topsheet";
+    for (const s of [-1,1]) {
+      const side = s > 0 ? "L" : "R", foot = "ski_"+side, hand = "pole_"+side;
+      if (!board) attach(foot,deckShape(false,kit),graphic).name = "topsheet";
+      if (jacket === "puffer") for (let i=0;i<5;i++)
+        oval((i<3 ? "arm_" : "forearm_")+side,"jacket",0,-.042-.093*(i%3),0,.106,.086,.106);
+      band("forearm_"+side,"trim",-.198,.082,.046,.082);
+      if (pants === "cargo") {
+        box("thigh_"+side,"pants",s*.133,-.21,0,.072,.187,.154);
+        box("thigh_"+side,"trim",s*.166,-.143,0,.019,.051,.166);
+      }
+      const mitt = kit.gloveStyle === "mitts";
+      oval(hand,"gloves",0,-.056,0,mitt ? .066 : .053,mitt ? .113 : .094,.061);
+      oval(hand,"gloves",-s*.041,-.064,.04,.027,.063,.029).rotation.z = -.32*s;
+      if (!mitt) {
+        const trigger = kit.gloveStyle === "trigger";
+        for (let i=0;i<(trigger ? 2 : 4);i++)
+          oval(hand,"gloves",0,-.118,trigger ? (i ? .042 : -.017) : i*.025-.037,.042,.044,trigger && !i ? .041 : .015);
+      }
+      // These pieces share the solved ankle, including under a mirrored goofy stance.
+      box(foot,"bindings",0,-.094,.064,.144,.035,.34);
+      box(foot,"night",0,-.069,.064,.13,.024,.31);
+      oval(foot,"boots",0,-.019,.073,.071,.077,.155);
+      band(foot,"boots",.05,.074,.154,.085);
+      if (board) {
+        box(foot,"bindings",0,.028,-.093,.14,.22,.036).rotation.x = .13;
+        for (const z of [.067,.168]) oval(foot,"bindings",0,.024,z,.077,.047,.034);
+      } else {
+        for (const z of [-.123,.241]) box(foot,"bindings",0,-.06,z,.104,.075,.078);
+        const count = kit.bootStyle === "alpine" ? 4 : 2;
+        for (let i=0;i<count;i++) {
+          const u = i/(count-1);
+          box(foot,"bindings",0,.024+.075*u,.157-.075*u,.129,.016,.031).rotation.x = .42;
+          box(foot,"snow",s*.051,.03+.075*u,.17-.075*u,.032,.018,.022);
+        }
+      }
+    }
+  }
+  return {
+    update(kit,k,t,calm) {
+      fit(kit);
+      if (cape) flutter(cape,k,t,false,calm);
+      if (tail) flutter(tail,k,t,true,calm);
+    }
+  };
+}
+
 export function skier(ctx, { board = false } = {}) {
   const group = new THREE.Group();
   group.name = "skier";
@@ -240,12 +592,13 @@ export function skier(ctx, { board = false } = {}) {
     body.scale.setScalar(1.15); body.visible = false;
     group.add(body);
     // The packs have rigid joints. The solver returns absolute frames in rider space.
+    const gear = riderGear(body, name === "board");
     const joints = [];
     BONES.forEach((bone, i) => {
-      const node = body.getObjectByName(name === "board" ? bone.replace("pole_", "hand_") : bone);
+      const node = body.getObjectByName(bone.replace("pole_", "hand_"));
       if (node) joints.push({ node, i, parent: BONES.indexOf(node.parent.name) });
     });
-    figs[name] = { body, joints, bindings: name === "board" ? boardBindings(body.getObjectByName("board")) : null };
+    figs[name] = { body, joints, gear };
     worn = "";
   });
   const fetchBoard = () => { if (asked) return null; asked = true; return fetchFig("board", loadFigure("board")).catch((e) => { console.warn("The board did not arrive, so the rider stays on skis.", e); }); };
@@ -274,8 +627,23 @@ export function skier(ctx, { board = false } = {}) {
       ctx.groundNormal(k.x, k.z, lies);
       const cross = (lies[2] * Math.sin(k.a) - lies[0] * Math.cos(k.a)) / lies[1];
       const hard = groomed(k.x, k.z);
-      if (onBoard) fig.bindings(goofy);
-      const W = bodyPose.update(k, { board: onBoard, goofy, dt, time, cross, hard, S });
+      if (kit) fig.gear.update(kit, k, time, S.calm);
+      const walking = !!(k.walk || S.walk?.mountain);
+      if (walking) {
+        k.walk = true;
+        k.carry = S.carry ?? k.carry;
+        k.look = S.walk ? Math.atan2(Math.sin((S.walk.yaw || 0) - (S.walk.facing || 0)), Math.cos((S.walk.yaw || 0) - (S.walk.facing || 0))) : (k.look || 0);
+        k.motion = S.walk?.motion ?? k.motion ?? 0;
+        k.stride = S.walk?.stride ?? k.stride ?? 0;
+      }
+      const hideFeet = walking && !k.carry;
+      fig.body.traverse(o => {
+        if (!o.isMesh) return;
+        const limb = o.parent?.name || "";
+        if (/^ski_/.test(limb) || limb === "board") o.visible = walking ? !!k.carry : true;
+        if (hideFeet && /^ski_/.test(limb)) o.visible = false;
+      });
+      const W = bodyPose.update(k, { board: onBoard && !walking, goofy, kit, dt, time, cross, hard, S });
       for (const { node, i, parent } of fig.joints) {
         if (parent < 0) local.copy(W[i]);
         else local.copy(W[parent]).invert().multiply(W[i]);
@@ -283,7 +651,8 @@ export function skier(ctx, { board = false } = {}) {
       }
       group.rotation.set(k.air ? 0 : Math.atan(-k.slope), k.a, 0);
       // in deep snow you ride in it, not on it: down to the ankles, less at speed, not at all where it is packed or on steel
-      sunk += ((k.air || k.steel ? 0 : 1 - hard) * lerp(0.18, 0.13, smooth(3, 16, k.v)) - sunk) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
+      if (S.phase === "creator") sunk = 0;
+      else sunk += ((k.air || k.steel ? 0 : 1 - hard) * lerp(0.18, 0.13, smooth(3, 16, k.v)) - sunk) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
       group.position.set(k.x, k.y - sunk, k.z);
       worn_.U.uFeet.value = k.y;
       worn_.U.uLie.value.set(k.x, k.z, -lies[0] / lies[1], -lies[2] / lies[1]); worn_.U.uWay.value.set(Math.sin(k.a), Math.cos(k.a)); worn_.U.uDeep.value = k.air ? 0 : clamp(sunk / 0.13, 0, 1);

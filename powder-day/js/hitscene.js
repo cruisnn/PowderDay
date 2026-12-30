@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line } from "./assets.js";
+import { lineX } from "./park.js";
 import { HITS, LOGS, FLAGS, LETTERS, WORD } from "./hits.js";
 import { TOKENS } from "../../shared/content.js";
 
@@ -55,8 +56,8 @@ export function hitscene(ctx) {
     // ---------- bamboo: a pair at every lip worth marking, and a pair for each pair of flags ----------
     const poles = [];
     for (const j of HITS) {
-      if (!j.bend) continue;                          // a roller is only the shape of the hill
-      for (const s of [-1, 1]) poles.push({ x: j.x + s * (j.wide / 2 + 0.55), z: j.z - 0.1, h: 1.25, lean: s * 0.05, flag: null });
+      if (!j.bend || j.kind === "side") continue;     // a roller is only the shape of the hill, and nobody marks what the wind built
+      for (const s of [-1, 1]) poles.push({ x: lineX(j, j.z - 0.1) + s * (j.wide / 2 + 0.55), z: j.z - 0.1, h: 1.25, lean: s * 0.05, flag: null });
     }
     for (const f of FLAGS) for (const s of [-1, 1]) poles.push({ x: f.x + s * f.half, z: f.z, h: 1.7, lean: s * 0.04, flag: f, s });
     const im = new THREE.InstancedMesh(cane(1.7, 0.021), bamboo, poles.length);
@@ -73,10 +74,11 @@ export function hitscene(ctx) {
     // ---------- the logs, in the forest's own scanned bark ----------
     const bark = [], ends = [];
     LOGS.forEach((L, i) => {
-      const r = 0.2, y0 = G(L.x, L.z + 0.5) + L.top() - L.ramp(0.5), y1 = G(L.x, L.z + L.len - 0.5) + L.top() - L.ramp(L.len - 0.5);
-      O.position.set(L.x, y0 - r + 0.01, L.z); O.rotation.set(-Math.atan2(y1 - y0, L.len - 1), 0, 0); O.scale.set(1, 1, 1); O.updateMatrix();
-      bark.push(trunk(L.len, r, i * 1.7).applyMatrix4(O.matrix));
-      for (const [z, a] of [[0, Math.PI], [L.len, 0]]) ends.push(new THREE.CircleGeometry(r * (z ? 0.9 : 1), 18).rotateY(a).translate(0, 0, z).applyMatrix4(O.matrix));
+      // it lies along the run, leaning with the bend and down the hill, from (L.x, L.z) to (lineX, L.z + L.len)
+      const r = 0.2, high = (s) => G(lineX(L, L.z + s), L.z + s) + L.top() - L.ramp(s) - r + 0.01, y0 = high(0.5), fall = (high(L.len - 0.5) - y0) / (L.len - 1), long = L.len * Math.hypot(1, L.m, fall);
+      O.position.set(L.x, y0 - fall * 0.5, L.z); O.scale.set(1, 1, 1); O.lookAt(L.x + L.m, O.position.y + fall, L.z + 1); O.updateMatrix();
+      bark.push(trunk(long, r, i * 1.7).applyMatrix4(O.matrix));
+      for (const [z, a] of [[0, Math.PI], [long, 0]]) ends.push(new THREE.CircleGeometry(r * (z ? 0.9 : 1), 18).rotateY(a).translate(0, 0, z).applyMatrix4(O.matrix));
       // two crossed stakes at each end keep it from rolling
     });
     const mat = forest && forest.mats ? forest.mats.bark_birch : std({ color: 0xd8d6d0, roughness: 0.8, vertexColors: true }, "bark");

@@ -25,8 +25,9 @@ export function hudView(ctx, { phase }) {
       line));
 
   const pause = h("button.tab.tab--pause", { type: "button", "aria-label": "Pause", onclick: () => game.act("pause", { on: true }) }, symbol("pause"));
+  const clipBtn = !lift && h("button.tab.tab--clip", { type: "button", onclick: () => game.act("clip") }, s.hike || s.walk ? "Clip In" : "Unclip");
   const el = h("section", { "aria-label": lift ? "On the chairlift" : "Skiing, " + what.name },
-    h("h1.lop-sr", { tabindex: "-1", "data-start": true }, lift ? "On the chairlift" : "Skiing: " + what.name), ticket, pause);
+    h("h1.lop-sr", { tabindex: "-1", "data-start": true }, lift ? "On the chairlift" : "Skiing: " + what.name), ticket, pause, clipBtn);
 
   let lastX = -1;
   const paint = () => {
@@ -37,6 +38,16 @@ export function hudView(ctx, { phase }) {
   };
   paint();
   off.push(game.on("hud", paint));
+  if (clipBtn) {
+    const hikePad = h("div.walk-pad", { hidden: !s.hike, "aria-hidden": "true" }, h("span"));
+    el.append(hikePad);
+    off.push(game.on("clip", on => {
+      clipBtn.textContent = on ? "Unclip" : "Clip In";
+      hikePad.hidden = !!on;
+      el.classList.toggle("is-hike", !on);
+    }));
+    off.push(game.on("run", ({ words }) => { if (words) ctx.say(words); }));
+  }
 
   // ---------- chairlift ----------
   if (lift) {

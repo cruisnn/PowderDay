@@ -144,6 +144,25 @@ export const SIGNS_JA = {
 export const KIT = {
   rides: [["ski", "Skis"], ["board", "Snowboard"]],
   stances: [["regular", "Left foot forward"], ["goofy", "Right foot forward"]],
+  // Keys match the stored profile. A missing option list means a colour swatch.
+  options: {
+    head: { helmet: "Helmet", beanie: "Beanie", cap: "Cap" },
+    helmetSticker: { none: "None", lop: "Love of Powder", bear: "Hokkaido bear", stripes: "Race stripes", shaka: "Shaka", japan: "Japan" },
+    helmetTopper: { none: "None", ears: "Ears", mohawk: "Mohawk", cam: "Camera", horns: "Horns" },
+    eyewear: { goggles_cyl: "Wide goggles", goggles_sph: "Frameless", goggles_retro: "Aviator", sunnies_sport: "Sport wrap", sunnies_wayfarer: "Wayfarer", sunnies_round: "Round" },
+    jacketStyle: { shell: "Shell", anorak: "Anorak", puffer: "Puffer", coach: "Coach" },
+    pantsStyle: { regular: "Regular", baggy: "Baggy", bib: "Bib", slim: "Slim", cargo: "Cargo" },
+    scarf: { none: "None", scarf: "Knit scarf", gaiter: "Gaiter" },
+    gloveStyle: { gloves: "Gloves", mitts: "Mittens", trigger: "Trigger" },
+    boardType: { park: "Park twin", allmtn: "All mountain", powder: "Swallowtail" },
+    skiType: { park: "Twin tips", allmtn: "All mountain", powder: "Powder" },
+    stanceWidth: { narrow: "44 cm", medium: "52 cm", wide: "62 cm" },
+    bindingAngles: { duck15: "+15° / -15°", park12: "+12° / -12°", allmtn: "+15° / -6°", carve: "+21° / +6°" },
+    deckGraphic: { solid: "Solid", lop_peaks: "Love of Powder", birch: "Birch", topo: "Contours", sunset: "Sunset", checker: "Checker" },
+    bootStyle: { freestyle: "2 buckles", alpine: "4 buckles" },
+    poles: { standard: "Standard", short_park: "Short park", none: "No poles" }
+  },
+  widths: [["narrow", "Narrow"], ["standard", "Standard"], ["wide", "Wide"]],
   parts: [["jacket", "Jacket"], ["pants", "Trousers"], ["helmet", "Helmet"], ["deck", "Skis", "Board"]],
   colours: [
     ["bluebird", "Bluebird", "#1496D4"], ["torii", "Torii red", "#C2372B"], ["larch", "Larch gold", "#E2A420"], ["moss", "Moss", "#4C7A45"],

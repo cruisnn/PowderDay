@@ -61,7 +61,10 @@ const SURFACE = /* glsl */`
 	float rough = 0.0, pit = 1.0;                              // pit: how much sky the small hollows can see
 	vec2 dx = dFdx( wp.xz ), dy = dFdy( wp.xz );
 	vec3 nA = lopNoise( wp.xz * mix( 0.0031, 0.021, near ) ), nB = lopNoise( wp.xz * mix( 0.011, 0.31, near ) + 17.3 );
-	float rock = 0.0, proud = 0.5;
+	float rock = 0.0, proud = 0.5, ice = 0.0;                  // ice: where the wind has scoured the run down to something hard and shiny
+#ifndef LOP_ROCK
+	ice = near * smoothstep( 0.3, 0.7, vColor.r + ( nB.x - 0.5 ) * 0.35 );
+#endif
 	vec3 rockCol = vec3( 0.1 ), Nr = Ng, drape = vec3( 0.0 );
 #ifdef LOP_ROCK
 	vec3 dx3 = dFdx( wp ), dy3 = dFdy( wp );
@@ -164,6 +167,7 @@ const SURFACE = /* glsl */`
 				g.x += ( tone * 0.09 + ( smoothstep( 0.05, 0.0, lf ) - smoothstep( 0.95, 1.0, lf ) ) * 0.12 ) * wl * comb;
 				rough += tone * 0.07 * wl * comb;
 			}
+			g *= 1.0 - 0.5 * ice;                                 // the comb is worn down where it is scoured
 		}
 	}
 
@@ -249,9 +253,11 @@ const SURFACE = /* glsl */`
 	lopSnow = 1.0 - rock;
 	// packed snow is a shade greyer, and scuffed where people have walked
 	float trod = trodden * ( 0.045 + 0.05 * nB.x );
-	vec3 snowCol = vec3( 0.9, 0.925, 0.955 ) * ( 1.0 - 0.035 * cut ) * ( 1.0 - 0.04 * churn ) * ( 1.0 - trod ) * ( 1.0 - 0.1 * rut );
+	vec3 snowCol = vec3( 0.9, 0.925, 0.955 ) * ( 1.0 - 0.035 * cut ) * ( 1.0 - 0.04 * churn ) * ( 1.0 - trod ) * ( 1.0 - 0.1 * rut ) * mix( vec3( 1.0 ), vec3( 0.9, 0.95, 0.985 ), ice );
 	diffuseColor.rgb = mix( snowCol, rockCol, rock );
-	roughnessFactor = mix( clamp( 0.56 + rough + 0.2 * churn, 0.3, 1.0 ), 0.92, rock );
+	// deep snow is matt, and a scoured patch catches the light
+	float dull = clamp( 0.56 + rough + 0.2 * churn + 0.05 * near * ( 1.0 - ironed ), 0.3, 1.0 );
+	roughnessFactor = mix( mix( dull, 0.3 + 0.1 * nB.y * nB.y, ice * ( 1.0 - cut ) * 0.8 ), 0.92, rock );
 	normal = normalize( toView * normalize( mix( Nw, Nr, rock ) ) );
 	pit = mix( min( pit, 1.0 ), 1.0, max( rock, comb * 0.85 ) );
 	lopAO = pit * vColor.g * mix( 1.0, 0.55 + 0.45 * proud, rock ) * ( 1.0 - 0.13 * cut ) * press * ( 1.0 - 0.14 * rut ) * ( 1.0 - 0.5 * near * lopFloor( wp ).r );
@@ -263,7 +269,7 @@ const SURFACE = /* glsl */`
 	lopFacetA = normalize( normal + toView * ( lopH3( floor( qa ) ) * 2.0 - 1.0 ) * 0.72 );
 	lopFacetB = normalize( normal + toView * ( lopH3( floor( qb ) + 31.7 ) * 2.0 - 1.0 ) * 0.72 );
 	lopDotA = smoothstep( 0.5, 0.22, length( fract( qa ) - 0.5 ) ); lopDotB = smoothstep( 0.5, 0.22, length( fract( qb ) - 0.5 ) );
-	lopGlintAmt = lopSnow * 4.5 * ( 1.0 - smoothstep( 60.0, 240.0, dist ) ) * near * smoothstep( 0.03, 0.14, dot( toEye, Ng ) );
+	lopGlintAmt = lopSnow * 4.5 * ( 1.0 - 0.45 * ice ) * ( 1.0 - smoothstep( 60.0, 240.0, dist ) ) * near * smoothstep( 0.03, 0.14, dot( toEye, Ng ) );
 }
 `;
 

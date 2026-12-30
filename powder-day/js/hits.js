@@ -2,6 +2,7 @@
 // ride between and six letters to find. No three.js in here, so a whole run can be ridden and scored in Node.
 // Facing downhill (+z), +x is the rider's left. hitscene.js draws all of this, terrain.js puts the snow in the ground.
 import { clamp, lerp, smooth, heightAt } from "./land.js";
+import { lineX } from "./park.js";
 import { RUNS } from "./course.js";
 
 // ---------- jumps ----------
@@ -11,6 +12,7 @@ const KINDS = {
   booter: { high: 2.05, ramp: 10.5, wide: 7, bend: 1.9, tail: 2.2 },      // the big one
   roller: { high: 1.15, ramp: 8, wide: 12, bend: 0, tail: 8 },            // a wave in the snow right across the run: no lip, you lift off it if you are quick
   lip: { high: 1.5, ramp: 7.5, wide: 8, bend: 1.7, tail: 2.2 },           // a wind lip: soft, wide, in the powder
+  side: { high: 1.2, ramp: 9, wide: 5, bend: 1.8, tail: 3 },              // a lip the wind has left on the bank beside the piste
   pillow: { high: 1.0, ramp: 4.5, wide: 4.5, bend: 1.5, tail: 1.6 }       // a boulder or a stump with a metre of snow on its head
 };
 // [run, kind, z of the lip, metres to the left of the middle of the run]
@@ -20,14 +22,18 @@ const JUMPS = [
   ["groomed", "roller", 930, 0], ["groomed", "booter", 1016, -4], ["groomed", "kicker", 1128, 5], ["groomed", "booter", 1236, -3],
   ["gate", "lip", 214, 0], ["gate", "lip", 306, 6], ["gate", "pillow", 408, -4], ["gate", "pillow", 424, -4], ["gate", "pillow", 440, -4],
   ["gate", "lip", 528, 0], ["gate", "pillow", 636, 1], ["gate", "pillow", 654, 1], ["gate", "lip", 752, 0], ["gate", "booter", 872, 0],
-  ["gate", "pillow", 972, 0], ["gate", "pillow", 990, 0], ["gate", "lip", 1078, 0], ["gate", "booter", 1206, 0]
+  ["gate", "pillow", 972, 0], ["gate", "pillow", 990, 0], ["gate", "lip", 1078, 0], ["gate", "booter", 1206, 0],
+  // side hits: where the wind has built a lip on the bank beside the piste. Up on the rider's right at first, then on the left once the rope has gone
+  ["groomed", "side", 232, -27], ["groomed", "side", 318, -27], ["groomed", "side", 448, -27],
+  ["groomed", "side", 738, 15.5], ["groomed", "side", 876, 15.5], ["groomed", "side", 1046, 15.5], ["groomed", "side", 1168, 15.5], ["groomed", "side", 1204, -15.5]
 ];
 const lead = (run, z) => Math.atan((RUNS[run].off(z + 3) - RUNS[run].off(z - 3)) / 6);
 const heading = (run, z) => Math.atan((RUNS[run].centre(z + 4) - RUNS[run].centre(z - 4)) / 8);
 const sides = (h) => 0.7 + h * 1.15;
 export const HITS = JUMPS.map(([run, kind, z, left], i) => {
   const K = KINDS[kind], x = RUNS[run].centre(z) + left;
-  return { ...K, id: run + "-" + i, run, kind, x, z, z0: z - K.ramp, z1: z + K.tail, reach: K.wide / 2 + sides(K.high) };
+  // m: how far it leans to the side for each metre down the hill, so its ramp lies along the run where the run bends
+  return { ...K, id: run + "-" + i, run, kind, x, m: Math.tan(heading(run, z)), z, z0: z - K.ramp, z1: z + K.tail, reach: K.wide / 2 + sides(K.high) };
 });
 const riseOf = (j, u, z) => {
   const s = z - j.z0;
@@ -43,7 +49,7 @@ const riseOf = (j, u, z) => {
 // ---------- logs ----------
 // A fallen birch, trimmed and set in the snow: ride straight up onto it and it carries you. The same numbers as a rail on the slopestyle course.
 const log = (run, z, left, len, i) => {
-  const L = { id: "log-" + i, name: "Birch log", size: "M", kind: "log", run, len, hw: 0.17, cw: 0.95, x: RUNS[run].centre(z) + left, z, section: "", h0: 0.42, R: 4.2, wide: 1.1 };
+  const L = { id: "log-" + i, name: "Birch log", size: "M", kind: "log", run, len, hw: 0.17, cw: 0.95, x: RUNS[run].centre(z) + left, m: Math.tan(lead(run, z + len / 2)), z, section: "", h0: 0.42, R: 4.2, wide: 1.1 };
   L.top = () => L.h0;
   L.ramp = (s) => s < 0 ? L.h0 * smooth(-L.R, -0.3, s) : L.h0 * (1 - smooth(0.3, 1.8, s));
   L.z0 = z - L.R; L.z1 = z + 1.8; L.reach = L.wide + 1.1;
@@ -61,7 +67,7 @@ export function rise(x, z) {
   if (!list) return 0;
   let h = 0;
   for (const j of list) {
-    const u = Math.abs(x - j.x);
+    const u = Math.abs(x - lineX(j, z));
     if (u < j.reach) h = Math.max(h, j.len ? logRise(j, u, z) : riseOf(j, u, z));
   }
   return h;
@@ -69,13 +75,13 @@ export function rise(x, z) {
 // the log lying past (x, z), near enough to be drawn onto it
 export function logAt(x, z) {
   const list = bins.get(Math.floor(z / BIN));
-  if (list) for (const j of list) if (j.len && z >= j.z && z <= j.z + j.len && Math.abs(x - j.x) < j.cw) return j;
+  if (list) for (const j of list) if (j.len && z >= j.z && z <= j.z + j.len && Math.abs(x - lineX(j, z)) < j.cw) return j;
   return null;
 }
 // the jump whose ramp you are on, and how far it is to the lip
 export function hitAt(x, z) {
   const list = bins.get(Math.floor(z / BIN));
-  if (list) for (const j of list) if (!j.len && z >= j.z0 && z <= j.z + (j.bend ? 1.2 : 2) && Math.abs(x - j.x) < j.wide / 2 + 0.9) return j;
+  if (list) for (const j of list) if (!j.len && z >= j.z0 && z <= j.z + (j.bend ? 1.2 : 2) && Math.abs(x - lineX(j, z)) < j.wide / 2 + 0.9) return j;
   return null;
 }
 
@@ -84,10 +90,9 @@ export function kept(x, z, room = 0) {
   if (z < 150 || z > 1330) return false;
   for (const j of HITS) {
     if (z < j.z0 - 14 || z > j.z + 46) continue;
-    const c = j.x + Math.tan(heading(j.run, j.z)) * (z - j.z);
-    if (Math.abs(x - c) < j.wide / 2 + 1.6 + room) return true;
+    if (Math.abs(x - lineX(j, z)) < j.wide / 2 + 1.6 + room) return true;
   }
-  for (const L of LOGS) if (z > L.z - 12 && z < L.z + L.len + 12 && Math.abs(x - L.x) < 2.6 + room) return true;
+  for (const L of LOGS) if (z > L.z - 12 && z < L.z + L.len + 12 && Math.abs(x - lineX(L, z)) < 2.6 + room) return true;
   return false;
 }
 
@@ -105,8 +110,9 @@ const SPOTS = { groomed: [[158, -13], [276, 14], [420, -15], [628, 12], [904, -8
 export const LETTERS = Object.entries(SPOTS).flatMap(([run, list]) => list.map(([z, left], i) => ({ i, run, letter: WORD[i], z, x: RUNS[run].centre(z) + left })));
 
 // where the finely meshed snow has to go, in the same form as the course's own (park.js)
+const box = (j, reach, z0, z1, zs) => { const a = lineX(j, z0), b = lineX(j, z1); return { x0: Math.min(a, b) - reach, x1: Math.max(a, b) + reach, z0, z1, fine: 0.5, zs }; };
 export const HIT_PATCHES = [
-  ...HITS.map((j) => ({ x0: j.x - j.reach, x1: j.x + j.reach, z0: j.z0 - 1, z1: j.z1 + 1, zs: j.bend ? [j.z, j.z1] : [] })),
-  ...LOGS.map((L) => ({ x0: L.x - L.reach, x1: L.x + L.reach, z0: L.z0 - 1, z1: L.z1 + 1, zs: [L.z] }))
+  ...HITS.map((j) => box(j, j.reach, j.z0 - 1, j.z1 + 1, j.bend ? [j.z, j.z1] : [])),
+  ...LOGS.map((L) => box(L, L.reach, L.z0 - 1, L.z1 + 1, [L.z]))
 ];
 export { lead };

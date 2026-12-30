@@ -1,59 +1,146 @@
-// 7.9 The town square. Your rider stands in the snow behind this card. How you ride and what you wear are
-// free, and none of it makes you faster. Nobody else is here yet: no chat, no accounts, nothing leaves the browser.
+// The outdoor turntable and the optional lodge rack edit the same saved kit.
 import { h, clock, num } from "../parts/dom.js";
-import { closeButton, firstHeading } from "../parts/sheet.js";
 import { runs } from "../parts/symbols.js";
-import { punch } from "./settings.js";
+import { closeButton, firstHeading } from "../parts/sheet.js";
 
-let cards = 0;
-export function squarePanel(ctx, { enter = false, swap = false } = {}) {
-  const { content, save } = ctx, K = content.KIT, W = K.words, id = "kit-" + (++cards);
-  const me = () => save.data.rider;
-  const view = { label: enter || swap ? "Choose Rider & Gear" : "Town square" };
+const button = (label, onclick, cls = "", attrs = {}) =>
+  h("button" + cls, { type: "button", onclick, ...attrs }, label);
 
-  const ride = punch(W.ride, K.rides, me().ride, (v) => { save.rider("ride", v); paint(); });
-  const stance = punch(W.stance, K.stances.map(([id,text]) => [id, (id === "regular" ? "Regular" : "Goofy") + " ? " + text]), me().stance, (v) => save.rider("stance", v), W.either);   // only a board has a leading foot
+// Keep the requested hat out of the saved profile until both decisions are complete.
+function helmetWarning(commit) {
+  const dialog = h("dialog.helmet-warning", { role: "alertdialog", "aria-label": "Helmet safety", "aria-describedby": "helmet-message" });
+  const keep = () => { dialog.close(); commit("helmet"); };
+  dialog.addEventListener("cancel", e => { e.preventDefault(); keep(); });
+  function show(second, target) {
+    const back = button(second ? "Put Helmet Back On" : "Keep Helmet On", keep, ".lop-btn");
+    dialog.replaceChildren(
+      h("p.lop-sign", null, second ? "Helmet safety · 2 of 2" : "Helmet safety · 1 of 2"),
+      h("p", { id: "helmet-message" }, second
+        ? "Are you sure you want to remove your helmet? Head injuries on snow are serious and permanent. Click below a second time to confirm you are riding without a helmet at your own risk."
+        : "Serious Safety Warning: Proceeding onto the mountain without a helmet is strongly irresponsible and not advised. We cannot force anyone to wear a helmet, so by removing it you proceed entirely at your own risk."),
+      back, button(second ? "Yes, Remove Helmet (My Own Risk)" : "Continue Without Helmet", e => {
+        if (!second) { show(true, target); return; }
+        if (e.detail > 1) return;
+        dialog.close(); commit(target);
+      }, ".risk"));
+    if (!dialog.open) dialog.showModal();
+    back.focus();
+  }
+  return { dialog, show };
+}
 
-  // One row picks the part of the kit, one sheet of paint chips colours it.
-  let part = K.parts[0][0];
-  const partWord = ([, onSkis, onBoard]) => (onBoard && me().ride === "board" ? onBoard : onSkis);
-  const parts = K.parts.map((p) => {
-    const word = h("span", null, partWord(p));
-    return { key: p[0], p, word, el: h("label.kit-part", null, h("input", { type: "radio", name: id + "-part", value: p[0], checked: p[0] === part, onchange: () => { part = p[0]; paint(); } }), word) };
-  });
-  const chips = K.colours.map(([key, name, hex]) => {
-    const input = h("input", { type: "radio", name: id + "-colour", value: key, onchange: () => save.rider(part, key) });
-    return { key, input, el: h("label.chip", null, input, h("span.chip-paint", { style: "--paint:" + hex, "aria-hidden": "true" }), h("span.chip-name", null, name)) };
-  });
-  const chipsFor = h("legend.lop-sr");
+function wardrobe(ctx, creator) {
+  const { game, save, content: { KIT: K } } = ctx;
+  const kit = save.data.rider, heading = firstHeading("h2", "lop-small-title", "Create your rider");
+  const view = { label: "Create your rider", focus: () => heading.focus() };
+  const fields = h("div.gear-fields", { role: "tabpanel", tabindex: "0" });
+  const tabs = h("div.gear-tabs", { role: "tablist", "aria-label": "Customise rider" });
+  const warning = helmetWarning(value => change("head", value));
+  let page = 0;
+  function change(key, value) {
+    save.rider(key, value);
+    const scroll = fields.scrollTop;
+    paint();
+    fields.querySelector('[data-part="' + key + '"]' + (key === "specialCape" ? "" : '[aria-pressed="true"]'))?.focus({ preventScroll: true });
+    fields.scrollTop = scroll;
+  }
+  function row(key, label, choices) {
+    const list = choices || (K.options[key] ? Object.entries(K.options[key]) : K.colours);
+    const title = list === K.colours ? label + " · " + list.find(c => c[0] === kit[key])?.[1] : label;
+    return h("fieldset", null, h("legend", null, title), h("div.gear-options", null,
+      list.map(([id, name, colour]) => button(colour ? h("span.lop-sr", null, name) : name, () => {
+        if (kit[key] === id) return;
+        if (key === "head" && id !== "helmet") warning.show(false, id);
+        else change(key, id);
+      }, colour ? ".gear-swatch" : ".gear-option", {
+        "aria-pressed": kit[key] === id, title: name, "data-part": key, style: colour ? "--swatch:" + colour : null
+      }))));
+  }
   function paint() {
-    stance.hidden = me().ride !== "board";
-    for (const x of parts) x.word.textContent = partWord(x.p);
-    chipsFor.textContent = partWord(K.parts.find((p) => p[0] === part)) + " colour";
-    for (const c of chips) c.input.checked = c.key === me()[part];
+    const board = kit.ride === "board", helmet = kit.head === "helmet";
+    if (page === 0) fields.replaceChildren(
+      row("ride", "Ride", K.rides),
+      ...(board ? [row("boardType", "Board shape"), row("boardWidth", "Board width", K.widths),
+        row("stance", "Stance", K.stances), row("stanceWidth", "Binding spacing"), row("bindingAngles", "Front / rear angles")]
+        : [row("skiType", "Ski shape"), row("skiWidth", "Ski width", K.widths), row("poles", "Poles"), row("bootStyle", "Ski boots")]),
+      row("deckGraphic", "Topsheet"), row("deck", "Base colour"), row("boots", "Boots"), row("bindings", "Bindings"));
+    if (page === 1) fields.replaceChildren(
+      row("jacketStyle", "Jacket"), row("jacket", "Fabric"), row("trim", "Trim"),
+      row("pantsStyle", "Pants"), row("pants", "Pants colour"), row("scarf", "Neckwear"),
+      ...(kit.scarf !== "none" ? [row("scarfColour", "Neckwear colour")] : []),
+      row("gloveStyle", "Gloves"), row("gloves", "Glove colour"));
+    if (page === 2) fields.replaceChildren(
+      row("head", "Headwear"), row("helmet", helmet ? "Helmet colour" : "Hat colour"),
+      ...(helmet ? [row("helmetSticker", "Sticker"), row("helmetTopper", "Topper")] : []),
+      row("eyewear", "Goggles and sunnies"), row("lens", "Lens tint"));
+    if (page === 3) {
+      const earned = save.data.capeUnlocked, on = kit.specialCape === "lop_cape";
+      const stats = [["Chair rides", num(save.data.rides)]];
+      for (const { id, name } of Object.values(runs(ctx.content))) {
+        const r = save.data.runs[id];
+        if (r?.count) stats.push([name, num(r.count) + (r.count === 1 ? " run" : " runs") + ", best " + clock(r.best)]);
+      }
+      stats.push(["Safety stamps", save.stampCount() + " of 5"],
+        ["Glasses on the sill", ctx.content.RESORTS.filter(r => save.hasGlass(r.id)).length + " of " + ctx.content.RESORTS.length]);
+      fields.replaceChildren(h("div.cape-pass", null,
+        h("img", { src: ctx.asset("brand/wordmark.svg"), alt: "Love of Powder" }),
+        h("h3.lop-small-title", null, "Love of Powder Cape"),
+        h("p", null, earned ? "Unlocked. You earned your cape on the mountain." : "Finish a run or land a trick to unlock it. You can try it on now."),
+        button(on ? "Remove Cape" : earned ? "Equip Cape" : "Equip Cape (Test Preview)", () => {
+          change("specialCape", on ? "none" : "lop_cape");
+          if (creator && !on) game.act("preview", { back: true, focus: "full" });
+        }, ".lop-btn", { "data-part": "specialCape", "aria-pressed": on })),
+        h("section.winter", null, h("h3",null,"Your winter"),
+          h("dl",null,stats.map(([key,value]) => h("div",null,h("dt",null,key),h("dd.lop-num",null,value))))));
+    }
   }
-
-  // What this browser remembers of your winter. Nobody else can see it.
-  const R = runs(content), d = save.data, rows = [["Chair rides", num(d.rides)]];
-  for (const key of Object.keys(R)) {
-    const r = d.runs[key];
-    if (r && r.count) rows.push([R[key].name, num(r.count) + (r.count === 1 ? " run" : " runs") + ", best " + clock(r.best)]);
+  const labels = ["Ride & Gear", "Outfit", "Head & Eyewear", "Specials"];
+  function select(index) {
+    page = index;
+    Array.from(tabs.children).forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === page));
+      tab.tabIndex = i === page ? 0 : -1;
+    });
+    fields.setAttribute("aria-label", labels[page]);
+    paint(); fields.scrollTop = 0;
+    if (creator) game.act("preview", { focus: "full", back: index === 3 });
   }
-  rows.push(["Safety stamps", save.stampCount() + " of " + Object.keys(d.stamps).length]);
-  rows.push(["Glasses on the sill", content.RESORTS.filter((x) => save.hasGlass(x.id)).length + " of " + content.RESORTS.length]);
-
-  view.el = h("div.kitcard", null,
-    h("header.kitcard-top", null, firstHeading("h2", "lop-small-title", view.label), closeButton(() => view.close())),
-    h("p.kitcard-lead", null, W.same),
-    ride, stance,
-    h("div.kit", null,
-      h("fieldset", null, h("legend", null, "Colours"), h("div.kit-parts", null, parts.map((x) => x.el))),
-      h("fieldset", null, chipsFor, h("div.chips", null, chips.map((c) => c.el))),
-      h("p.lop-fine.punch-note", null, W.free)),
-    enter || swap ? h("button.lop-btn", { type:"button", onclick: () => enter ? ctx.game.act("start") : view.close() }, enter ? "Enter Lodge" : "Done") : h("section.winter", { "aria-labelledby": id + "-winter" },
-      h("h3", { id: id + "-winter" }, "Your winter"),
-      h("dl", null, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd.lop-num", null, v))))),
-    enter || swap ? null : h("p.lop-fine.kitcard-quiet", null, W.quiet));
-  paint();
+  labels.forEach((label, i) => tabs.append(button(label, () => select(i), "", { role: "tab" })));
+  tabs.addEventListener("keydown", e => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    select(e.key === "Home" ? 0 : e.key === "End" ? 3 : (page + (e.key === "ArrowLeft" ? 3 : 1)) % 4);
+    tabs.children[page].focus();
+  });
+  select(0);
+  view.el = h("section.gear-card", null,
+    h("header", null, heading, creator ? button("Base plaza", () => game.act("plaza"), ".gear-link") : closeButton(() => view.close())),
+    tabs, fields, h("footer", null, creator
+      ? button("Ride the Mountain", () => game.act("ride"), ".lop-btn")
+      : button("Done", () => view.close(), ".lop-btn")), warning.dialog);
+  view.destroy = () => { if (warning.dialog.open) warning.dialog.close(); };
   return view;
+}
+
+export const squarePanel = ctx => wardrobe(ctx, false);
+export function creatorView(ctx) {
+  const card = wardrobe(ctx, true);
+  const preview = data => ctx.game.act("preview", data);
+  let x = 0;
+  const stage = h("div.rider-stage", {
+    onpointerdown(e) { if (e.isPrimary && e.button === 0) { x = e.clientX; stage.setPointerCapture(e.pointerId); } },
+    onpointermove(e) {
+      if (!stage.hasPointerCapture(e.pointerId)) return;
+      preview({ angle: (e.clientX - x) * Math.PI * 2 / stage.clientWidth }); x = e.clientX;
+    }
+  });
+  const controls = h("div.rider-controls", { role: "group", "aria-label": "Drag to rotate or use the arrows" },
+    button("↶", () => preview({ angle: -Math.PI/4 }), "", { "aria-label": "Turn left" }),
+    ...[["full","Full"], ["head","Head"], ["gear","Feet"]].map(([focus,label]) => button(label, () => preview({ focus }))),
+    button("↷", () => preview({ angle: Math.PI/4 }), "", { "aria-label": "Turn right" }));
+  const observer = new ResizeObserver(() => preview({ rect: stage.getBoundingClientRect() }));
+  observer.observe(stage);
+  return { el: h("section.creator", null, h("div.rider-preview", null, stage, controls), card.el),
+    focus: card.focus, hello: "Drag the rider to turn. Use Head or Feet for a closer look.",
+    destroy() { observer.disconnect(); card.destroy(); } };
 }

@@ -20,8 +20,8 @@ export function titleView(ctx, { phase }) {
   const far = h("span.stub-far.lop-num", null, "0%");
   const bar = h("span.stub-bar", { role: "progressbar", "aria-label": "Loading the mountain", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": 0 });
   const wait = h("div.stub.stub--wait", null, word, far, bar);
-  const start = h("button.stub.stub--go", { type: "button", onclick: () => game.act("start", { asGuest: true }) }, h("span.stub-word.lop-sign", null, "Play as Guest"), symbol("right"));
-  const choose = h("button.choose-rider", { type:"button", onclick: () => ctx.open("square", { enter: true }) }, "Choose Rider & Gear");
+  const start = h("button.stub.stub--go", { type: "button", onclick: () => game.act("start") }, h("span.stub-word.lop-sign", null, "Create Rider"), symbol("right"));
+  const choose = h("button.choose-rider", { type:"button", onclick: () => game.act("ride") }, "Ride Now (Lift)");
   const stub = h("div.daypass-stub", null, wait);
 
   const el = h("section", { "aria-label": "Powder Day" },
@@ -51,7 +51,8 @@ export function titleView(ctx, { phase }) {
     paint(1);
     stub.replaceChildren(start, choose);
     el.classList.add("is-ready");
-    if (move) ctx.say("Ready when you are.");
+    game.act("welcome");
+    if (move) ctx.say("Welcome to Powder Day.");
   };
   if (phase === "title") go(false);
   else { paint(game.state.loaded); off.push(game.on("load", ({ p }) => paint(p))); }

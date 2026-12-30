@@ -3,7 +3,7 @@
 // Facing downhill (+z), +x is the rider's left. A yaw of a turns a model's own +z to (sin a, cos a).
 import { clamp, smooth, fbm, LIFT } from "./land.js";
 import { mid, groomedHalf, RUNS, GATE, FINISH, ROPE_OFF, GATE_Z } from "./course.js";
-import { DROP, JUMPS, STAGE } from "./park.js";
+import { DROP, JUMPS, STAGE, inPark, parkSpan } from "./park.js";
 
 // ---------- the lift line ----------
 const ldx = LIFT.top.x - LIFT.bottom.x, ldz = LIFT.top.z - LIFT.bottom.z;
@@ -45,9 +45,17 @@ put("snow_stake", -72, 17, 2.4, { zone: "top", sink: 0.05 });
 export const GATE_POSTS = [from({ x: GATE.x, z: GATE.z, yaw: GATE.a }, 1.19, 0), from({ x: GATE.x, z: GATE.z, yaw: GATE.a }, -1.19, 0)];
 
 // --- the edges of the runs ---
+// Keep marker poles off the rideable snow mound and the open groomed-park crossover.
+const poleOnCrossover = (x, z) => inPark(x, z) || (x < mid(z) && parkSpan(z) > 0.05);
 for (let z = 140; z <= 1330; z += 38) {
-  if (z > 660) put("piste_pole", mid(z) + groomedHalf(z) + 2.2, z, 0, { zone: "piste", sink: 0 });
-  if (z > 650) put("piste_pole", mid(z) - groomedHalf(z) - 2.2, z, 0, { zone: "piste", sink: 0 });
+  if (z > 660) {
+    const x = mid(z) + groomedHalf(z) + 2.2;
+    if (!poleOnCrossover(x, z)) put("piste_pole", x, z, 0, { zone: "piste", sink: 0 });
+  }
+  if (z > 650) {
+    const x = mid(z) - groomedHalf(z) - 2.2;
+    if (!poleOnCrossover(x, z)) put("piste_pole", x, z, 0, { zone: "piste", sink: 0 });
+  }
 }
 
 // --- the slopestyle course: flags at the corners of the start deck and at every lip. The steel and the contest dressing are parkscene.js ---
@@ -183,6 +191,12 @@ export function packed(x, z) {
 // ---------- the town square ----------
 // The trodden ground between the lodge and the hatch. The visitor's rider stands here whenever nobody is riding.
 export const SQUARE = { x: -65.5, z: 1456.8, a: -.65 };
+// Framing heights include the model's 1.15 scale and room for helmet accessories.
+export const SHOWCASE = {
+  full: { height: .99, span: 2.99, pitch: -.14 },
+  head: { height: 1.83, span: 1.08, pitch: -.07 },
+  gear: { height: .22, span: 2.2, pitch: -.66 }
+};
 
 // ---------- where the camera stands ----------
 // pos: x, metres above the snow, z. look: a point in the world (its height is metres above the snow there too).

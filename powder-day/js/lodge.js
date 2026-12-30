@@ -131,14 +131,51 @@ function figure(source, ski, boots, goofy = false) {
   const bones = ["thigh_L","thigh_R","arm_L","arm_R","head"].map(joint);
   const neutral = bones.map(b => b.quaternion.clone());
   const y = joint("pelvis").position.y;
-  return { root, pose(kit, t, stride, bounce) {
+  const held = new THREE.Group();
+  held.name = "carried_gear";
+  held.visible = false;
+  if (boots) {
+    if (board) {
+      const deck = source.scene.getObjectByName("board")?.clone();
+      if (deck) {
+        deck.visible = true;
+        deck.traverse(o => { if (o.isMesh) o.visible = true; });
+        deck.position.set(.2, .92, .04);
+        deck.rotation.set(.15, 0, 1.15);
+        held.add(deck);
+      }
+    } else {
+      for (const side of ["L", "R"]) {
+        const skiMesh = skisOrSki(ski, side);
+        if (!skiMesh) continue;
+        skiMesh.position.set(side === "L" ? -.04 : .04, 0, 0);
+        held.add(skiMesh);
+      }
+      held.position.set(.16, 1.18, -.08);
+      held.rotation.set(.2, .1, .95);
+    }
+    root.add(held);
+  }
+  return { root, hold: held, pose(kit, t, stride, bounce, look = 0, carry = false) {
     for (const [key, mat] of paints) if (HEX[kit[key]]) mat.color.set(HEX[kit[key]]);
     bones.forEach((b,i) => b.quaternion.copy(neutral[i]));
     bones[0].rotateX(stride); bones[1].rotateX(-stride);
     bones[2].rotateX(-stride * .8); bones[3].rotateX(stride * .8);
-    bones[4].rotateY(Math.sin(t * .72) * .19);
+    if (carry) {
+      bones[3].rotateX(-1.05);
+      bones[3].rotateZ(-.35);
+    }
+    bones[4].rotateY(look);
     joint("pelvis").position.y = y + .005 * Math.sin(t * 1.9) + bounce;
+    held.visible = !!carry;
   }};
+}
+function skisOrSki(ski, side) {
+  const node = ski.scene.getObjectByName("ski_" + side)?.clone();
+  if (!node) return null;
+  node.visible = true;
+  node.traverse(o => { if (o.isMesh) o.visible = !/^pole_/.test(o.parent?.name || ""); });
+  return node;
 }
 
 // Paint the existing outer pane with a distant blue-hour ridge. The inner
@@ -380,10 +417,14 @@ export function lodge({ scene, groundAt, lite, lamps }) {
       if (!rig) return;
       for (const other of Object.values(rigs)) other.root.visible = other === rig;
       const gait = w.clipped ? 0 : w.motion;
-      rig.pose(S.kit, t, Math.sin(w.stride) * .26 * gait, .024 * Math.abs(Math.cos(w.stride)) * gait);
-      const p = indoor ? w : from(PATIO,w.x,w.z);
-      player.position.set(p.x,(indoor ? 0 : elevation(w.x,w.z)) - (w.clipped ? 0 : .03),p.z);
-      player.rotation.y = w.facing + (indoor ? 0 : PATIO.yaw);
+      const look = Math.atan2(Math.sin((w.yaw || 0) - (w.facing || 0)), Math.cos((w.yaw || 0) - (w.facing || 0)));
+      const carry = !w.clipped && !w.parked;
+      rig.pose(S.kit, t, Math.sin(w.stride) * .26 * gait, .024 * Math.abs(Math.cos(w.stride)) * gait, look, carry);
+      const mountain = !!w.mountain;
+      const p = indoor || mountain ? w : from(PATIO,w.x,w.z);
+      const y = indoor ? 0 : mountain ? (w.y ?? elevation(w.x,w.z)) : elevation(w.x,w.z);
+      player.position.set(p.x, y - (w.clipped ? 0 : .03), p.z);
+      player.rotation.y = w.facing + (indoor || mountain ? 0 : PATIO.yaw);
     }
   };
 }
@@ -391,14 +432,15 @@ export function lodge({ scene, groundAt, lite, lamps }) {
 
 // Input, proximity and the camera share a single walking state. Only game.js
 // changes phases, including the cut at the end of the door swing.
-export function createWalk(indoor, { elevation, sound, tuning, prompt }) {
+export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain = false, x, z, yaw, facing, clipped = false, parked = true } = {}) {
   const across = Math.atan2(-spawn.x,-spawn.z);
-  const w = { indoor, x: indoor ? -.51 : spawn.x, z: indoor ? -.43 : spawn.z,
-    yaw: indoor ? -.14 : across, facing: indoor ? 0 : across, motion: 0, stride: 0,
-    clipped: false, open: 0, inspect: null, near: null };
-  const spots = indoor ? inside : outside;
+  const w = { indoor, mountain, x: mountain ? x : indoor ? -.51 : spawn.x, z: mountain ? z : indoor ? -.43 : spawn.z,
+    yaw: mountain ? yaw : indoor ? -.14 : across, facing: mountain ? (facing ?? yaw) : indoor ? 0 : across, motion: 0, stride: 0,
+    clipped, parked: mountain ? false : parked, open: 0, inspect: null, near: null, y: 0 };
+  const spots = mountain ? [] : indoor ? inside : outside;
   const keys = new Set();
-  let stickX = 0, stickY = 0, step = 0, tilt = 0;
+  let stickX = 0, stickY = 0, step = 0, tilt = 0, vx = 0, vz = 0;
+  const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   function nearby() {
     let best = Infinity, next = null;
     for (const s of spots) {
@@ -416,20 +458,41 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt }) {
     const side = stickX + held("d","arrowright") - held("a","arrowleft");
     const ahead = stickY + held("w","arrowup") - held("s","arrowdown");
     const length = Math.hypot(side,ahead);
-    const speed = indoor ? 2.35 : w.clipped ? 8 : 5.6;
-    const travel = dt * speed / Math.max(1,length), x = w.x, z = w.z;
-    if (length) {
-      const a = w.yaw - Math.atan2(side,ahead);
-      w.x += Math.sin(a) * travel * length; w.z += Math.cos(a) * travel * length;
-      constrain(w,indoor);
-      w.facing += Math.atan2(Math.sin(a-w.facing),Math.cos(a-w.facing)) * (1 - Math.exp(-dt*14));
+    const speed = indoor ? 2.35 : w.clipped ? 8 : mountain ? 4.4 : 5.6;
+    const x0 = w.x, z0 = w.z;
+    let wantX = 0, wantZ = 0;
+    if (length > .02) {
+      const mag = Math.min(1, length);
+      const a = w.yaw - Math.atan2(side, ahead);
+      wantX = Math.sin(a) * speed * mag;
+      wantZ = Math.cos(a) * speed * mag;
     }
-    const d = Math.hypot(x-w.x,z-w.z);
+    const chase = 1 - Math.exp(-dt * (length > .02 ? 11 : 8));
+    vx += (wantX - vx) * chase;
+    vz += (wantZ - vz) * chase;
+    if (Math.hypot(vx, vz) < .02 && length <= .02) vx = vz = 0;
+    w.x += vx * dt; w.z += vz * dt;
+    if (!mountain) constrain(w, indoor);
+    else {
+      w.z = Math.max(48, Math.min(1488, w.z));
+      w.x = Math.max(-260, Math.min(260, w.x));
+    }
+    const lookGap = wrap(w.yaw - w.facing);
+    const moving = Math.hypot(vx, vz) > .18;
+    if (moving && ahead > .15) w.facing += lookGap * (1 - Math.exp(-dt * 7.5));
+    else if (Math.abs(lookGap) > 35 * Math.PI / 180) w.facing += lookGap * (1 - Math.exp(-dt * 5.5));
+    else if (moving) {
+      const travel = Math.atan2(vx, vz);
+      w.facing += wrap(travel - w.facing) * (1 - Math.exp(-dt * 10));
+    }
+    w.head = w.yaw;
+    if (mountain) w.y = elevation(w.x, w.z);
+    const d = Math.hypot(x0-w.x,z0-w.z);
     w.motion += ((d > .0001 ? 1 : 0) - w.motion) * (1 - Math.exp(-dt * 16));
     w.stride += d * Math.PI / (speed > 3 ? 1.23 : .72);
     if (w.stride >= step + Math.PI) {
       step = w.stride;
-      if (!w.clipped) sound(indoor || onDeck(w) <= 0 ? "step_wood" : "step_snow");
+      if (!w.clipped) sound(indoor || (!mountain && onDeck(w) <= 0) ? "step_wood" : "step_snow");
     }
     nearby();
   }
@@ -464,10 +527,10 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt }) {
     }
     if (w.inspect === "rack") return inspect(rack, tall ? 6.6 : 5.2, tall ? -1.05 : .43);
     if (w.open) return point(-1.43,1.65,2,-1.6,1.2,4.7,60);
-    const back = tuning.camDistance * (indoor ? .485 : .55);
+    const back = tuning.camDistance * (indoor ? .485 : mountain ? .62 : .55);
     let x = w.x - Math.sin(w.yaw) * back, z = w.z - Math.cos(w.yaw) * back;
     if (indoor) { x = clamp(x,-3.61,3.54); z = clamp(z,-4.39,4.38); }
-    else {
+    else if (!mountain) {
       const eye = relative(lodgeBase,{x,z});
       if (Math.abs(eye.x) < 8 && eye.z < 6.85) {
         ({x,z} = from(lodgeBase,eye.x,6.85));
@@ -477,12 +540,20 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt }) {
     w.firstPerson = dist < 1.08;
     const y = indoor ? clamp(tuning.camHeight * .81,1.52,2.85) : w.firstPerson ? 1.68 : tuning.camHeight;
     const ahead = indoor ? 1.14 : 1.45;
+    if (mountain) {
+      const gy = elevation(w.x, w.z), cy = elevation(x, z);
+      Object.assign(out, { x, y: Math.max(cy + y, gy + 1.55), z,
+        yaw: w.yaw, pitch: Math.atan2((gy + 1.12 + tilt) - Math.max(cy + y, gy + 1.55), Math.hypot(back, .01)),
+        fov: tuning.fovBase + 3, roll: 0 });
+      return;
+    }
     point(x,y,z,w.x + Math.sin(w.yaw)*ahead,1.12 + tilt,w.z + Math.cos(w.yaw)*ahead,tuning.fovBase + (indoor ? 10 : 3));
   }
+  if (mountain) w.y = elevation(w.x, w.z);
   return { w, keys, move, aim, spots,
-    atRack() { Object.assign(w, from(rack, 1.32, 1.32), { facing: rack.yaw }); },
-    look(dx,dy) { w.yaw += dx * .005; tilt = clamp(tilt + dy * .005,-1,1.3); },
+    atRack() { Object.assign(w, from(rack, 1.32, 1.32), { facing: rack.yaw, yaw: rack.yaw, parked: true, clipped: false }); },
+    look(dx,dy) { w.yaw -= dx * .0055; tilt = clamp(tilt - dy * .0045,-1,1.3); },
     stick(x,y) { stickX = x; stickY = y; },
-    stop() { keys.clear(); stickX = stickY = w.motion = 0; }
+    stop() { keys.clear(); stickX = stickY = w.motion = vx = vz = 0; }
   };
 }

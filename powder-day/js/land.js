@@ -90,9 +90,22 @@ function base(z) {
   const f = clamp((z - Z_MIN) / PROFILE_STEP, 0, profile.length - 1.001), i = Math.floor(f);
   return lerp(profile[i], profile[i + 1], f - i);
 }
-export const axisX = (z) => 16 * Math.sin(z / 250) + 9 * Math.sin(z / 97 + 1.3);
+// The line the whole run hangs from. The top station and the village keep the places they were built for; between them the
+// run swings right, left and right again in three long bends, 90 m from side to side, easing in and out so nothing kinks.
+const ease5 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+let lastZ = NaN, lastX = 0;           // asked for several times over at each spot, so the last answer is kept
+export const axisX = (z) => {
+  if (z === lastZ) return lastX;
+  const home = 16 * Math.sin(z / 250) + 9 * Math.sin(z / 97 + 1.3);
+  const w = ease5(104, 400, z) * (1 - ease5(1080, 1320, z));
+  lastZ = z;
+  return lastX = w > 0 ? lerp(home, 6 + 46 * Math.cos(TAU * (z - 730) / 790), w) : home;
+};
+// The middle and half width of the groomed run. Here rather than in course.js so the park can be laid beside it.
+export const runMid = (z) => axisX(z) + 6;
+export const runHalf = (z) => lerp(24, 13, smooth(520, 720, z));
 
-// The two old summits survive only as their lowest skirts on the skied side, which is all of them anybody skis or stands on.
+// The old summit survives only as its lowest skirt on the skied side, which is all of it anybody skis or stands on.
 const cone = (u) => Math.pow(u, 1.7) * 0.72 + Math.pow(u, 5) * 0.28;
 function skirt(x, z, cx, cz, H, R, stretch) {
   const d = Math.hypot(x - cx, (z - cz) * stretch), t = Math.max(0, 1 - d / R);
@@ -121,42 +134,63 @@ export function worn(x, z, oct) {
   return s;
 }
 
-// The top station stands on the mountain's shoulder. Behind it the ground swells into the true summit, a bald dome,
-// with a lower knoll across a saddle. Nothing starts within 130 m of the middle of the summit flat, so the ground the
-// lift and the signs stand on is untouched.
+// The top station stands on the mountain's shoulder, with the peaks behind it. First a low snowy mound beside the station,
+// then the Main Peak behind that. Its ridge comes down on the gate's side in one long shoulder, past the top of the rope, and
+// rounds off onto the open face. A second, higher peak stands a kilometre back, over that shoulder. Nothing starts within
+// 130 m of the middle of the summit flat, so the ground the lift and the signs stand on is untouched.
 const WALL = { x: -20, z: 40 };
-const DOMES = [
-  { x: -190, z: -335, H: 88, a: 350, b: 270, c: Math.cos(0.5), s: Math.sin(0.5) },
-  { x: 215, z: -215, H: 46, a: 260, b: 200, c: Math.cos(-0.7), s: Math.sin(-0.7) }
+const MOUND = { x: -190, z: -85, H: 40, R: 125 };
+// each ridge: points along its crest, [x, z, height above the shoulder, how wide it stands]
+const RIDGES = [
+  [[-190, -430, 372, 440], [-80, -405, 232, 340], [50, -335, 122, 240], [205, -220, 50, 185], [335, -85, 5, 150]],   // the Main Peak and its shoulder
+  [[-190, -430, 372, 440], [-330, -490, 205, 330], [-540, -570, 85, 280]],                                          // and the ridge it sends away over the lift's side
+  [[400, -1040, 455, 640], [250, -1130, 300, 420], [20, -1260, 150, 420]],                                          // the second peak
+  [[400, -1040, 455, 640], [560, -930, 300, 420], [760, -860, 150, 420]]
 ];
+const REACH = RIDGES.map((r) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of r) { const w = p[3] + 90; x0 = Math.min(x0, p[0] - w); x1 = Math.max(x1, p[0] + w); z0 = Math.min(z0, p[1] - w); z1 = Math.max(z1, p[1] + w); } return [x0, x1, z0, z1]; });
 function crown(x, z) {
   const r = Math.hypot(x - WALL.x, z - WALL.z);
   if (r < 130 || z > 140) return 0;
-  // nothing out here is a circle: the plan of each dome is pushed about before it is measured
-  const wx = x + 110 * (fbm(x / 210 + 4.4, z / 210 - 9.2, 2) - 0.5), wz = z + 110 * (fbm(x / 210 - 7.7, z / 210 + 2.6, 2) - 0.5);
-  let y = 0;
-  for (const d of DOMES) {
-    const dx = wx - d.x, dz = wz - d.z, u = (dx * d.c + dz * d.s) / d.a, v = (dz * d.c - dx * d.s) / d.b, q = u * u + v * v;
-    if (q < 1) y += d.H * (1 - q) * (1 - q);
+  let y = 0, wx = NaN, wz = 0;
+  for (let i = 0; i < RIDGES.length; i++) {
+    const b = REACH[i]; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
+    // nothing out here is a circle: the plan is pushed about before it is measured
+    if (wx !== wx) { wx = x + 90 * gfbm(x / 260 + 4.4, z / 260 - 9.2, 2); wz = z + 90 * gfbm(x / 260 - 7.7, z / 260 + 2.6, 2); }
+    let best = 0; const R = RIDGES[i];
+    for (let k = 0; k < R.length - 1; k++) {
+      const A = R[k], B = R[k + 1], ex = B[0] - A[0], ez = B[1] - A[1], f = clamp(((wx - A[0]) * ex + (wz - A[1]) * ez) / (ex * ex + ez * ez), 0, 1);
+      const w = lerp(A[3], B[3], f), t = 1 - Math.sqrt((wx - A[0] - ex * f) ** 2 + (wz - A[1] - ez * f) ** 2 + 90) / w;
+      if (t > 0) best = Math.max(best, lerp(A[2], B[2], f) * t * (0.55 + 0.45 * t));
+    }
+    const soft = Math.max(0, 36 - Math.abs(y - best)) / 36 * Math.min(1, Math.min(y, best) / 60);   // where two ridges meet the snow has filled the corner
+    y = Math.max(y, best) + 9 * soft * soft;
   }
-  // the saddle between them is a broad swell, not a notch
-  const A = DOMES[0], B = DOMES[1], ex = B.x - A.x, ez = B.z - A.z, f = clamp(((wx - A.x) * ex + (wz - A.z) * ez) / (ex * ex + ez * ez), 0, 1);
-  const off = Math.hypot(wx - A.x - ex * f, wz - A.z - ez * f) / 210;
-  if (off < 1) y += 24 * (1 - off * off) * (1 - off * off);
-  // shoulders and shallow gullies, deeper the higher the ground stands
-  y *= 0.95 + 0.4 * gfbm(x / 300 + 12.3, z / 300 - 5.1, 3);
+  // spurs and gullies down its sides, deeper the higher the ground stands
+  if (y > 0) y *= lerp(0.86 + 0.42 * crags(wx / 330 + 12.3, wz / 330 - 5.1, 4), 1.04, smooth(290, 372, y));
+  const m = Math.hypot(x - MOUND.x, z - MOUND.z) / MOUND.R;
+  if (m < 1) y += MOUND.H * (1 - m * m) * (1 - m * m);
   return y * smooth(130, 250, r) * smooth(140, 20, z);
 }
 
-// The arms: either side of the bowl the mountain runs down as a ridge. Up by the summit there is no arm, and the
-// shoulder just rounds off towards its edge. The foot is where the old slope began, so nothing moves on the map itself.
+// The face on the gate's side. There is no wall there: the mountain is round, and going out across it is also going down it.
+// Heights are measured from a point behind the summit, so every line that heads away from the summit keeps falling.
+const ROUND = { z: -200, from: 60 };
+function round(x, z) {
+  const lat = x - axisX(z) - ROUND.from;
+  if (lat <= 0) return base(z);
+  const fwd = z > ROUND.z ? z - ROUND.z : 0.42 * (ROUND.z - z);
+  return base(z + Math.sqrt(fwd * fwd + lat * lat) - fwd);
+}
+
+// The arm: on the lift's side the mountain runs down as a ridge. Up by the summit there is no arm, and the shoulder just
+// rounds off towards its edge.
 function arms(x, z, ax) {
-  if (ax <= 270) return 0;
-  const k = x > 0 ? 3.1 : 8.6, zz = x > 0 ? z + 137 : z;
+  if (ax <= 270 || x > axisX(z)) return 0;
+  const k = 8.6, zz = z;
   const foot = 270 + 40 * vnoise(zz / 120, k), t = clamp((ax - foot) / (425 - foot), 0, 1);
-  const low = smooth(60, 520, z), tall = 82 * (0.55 + 0.9 * vnoise(zz / 340, k + 2.4)) * (1 - 0.45 * smooth(1250, 1420, z));
+  const low = smooth(60, 520, z), tall = 46 * (0.55 + 0.9 * vnoise(zz / 340, k + 2.4)) * (1 - 0.45 * smooth(1250, 1420, z));
   const rise = lerp(-26, tall, low) * t * t * (3 - 2 * t);   // eases out at the crest, so no edge runs along it
-  return rise + gfbm(x / 250 + k, z / 250 - k, 4) * 40 * t * low;
+  return rise + gfbm(x / 250 + k, z / 250 - k, 4) * 34 * t * low;
 }
 
 // The mountain as a whole. The runs lie in a bowl cut into its southern face; this is the skin of that face, measured
@@ -167,7 +201,7 @@ const skinTable = (() => {
   const n = Math.ceil((2400 - SKIN_Z0) / SKIN_STEP) + 1, t = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const z = SKIN_Z0 + i * SKIN_STEP;
-    t[i] = base(z) + lerp(-10, 110, smooth(-40, 520, z)) * (1 - smooth(1100, 1500, z));
+    t[i] = base(z) + lerp(-10, 72, smooth(-40, 520, z)) * (1 - smooth(1100, 1500, z));
     if (i && t[i] > t[i - 1]) t[i] = t[i - 1];
   }
   return t;
@@ -188,7 +222,10 @@ function massif(x, z, ax, y) {
   const w = smooth(0, 260, lat + back), high = skin(zeff);
   const spurs = (crags(wx / 760 + 31.4, wz / 760 - 12.9, 3) - 0.42) * 150 * clamp(high / 260, 0.04, 1);
   const hills = (gfbm(wx / 1150 - 8.8, wz / 1150 + 4.1, 4) + 0.3) * 85 * (1 - clamp(high / 200, 0, 1)) * smooth(1350, 950, z);
-  return high + (y - skin(zr)) * (1 - w) + (spurs + hills) * w;
+  const side = smooth(-200, 200, x - axisX(z)), left = side < 1 ? high + (y - skin(zr)) * (1 - w) + (spurs + hills) * w : 0;
+  if (side <= 0) return left;
+  // on the gate's side it simply goes on being round, with the ribs laid on thinner; far behind the peak both sides are one ridge
+  return lerp(left, lerp(y, lerp(round(x, z), high, smooth(0, 700, back)) + spurs * 0.55 + hills, w), side);
 }
 // where stone may break through the snow, 0..1. These hills hold their snow.
 export function rockAt(x, z) { return 0; }
@@ -210,18 +247,18 @@ export function heightFn(x, z) {
 }
 function wild(x, z) {
   const ax = Math.abs(x - axisX(z));
-  let y = base(z);
+  const open = x > axisX(z);
+  let y = open ? round(x, z) : base(z);
   const inVillage = smooth(1330, 1440, z);
   const walls = lerp(1, 0.55, smooth(560, 760, z)) * (1 - inVillage * 0.8) * smooth(-40, 120, z);
-  const s = smooth(60, 330, ax);
-  y += 78 * Math.pow(s, 1.55) * walls;                                   // the bowl walls
-  y += arms(x, z, ax) * (1 - inVillage * 0.6);
-  y += crown(x, z);
-  y += skirt(x, z, -205, -310, 265, 440, 1.12) + skirt(x, z, 235, -235, 158, 340, 1.2);
+  // the lift's side: wide and even for the first 130 m, where the terrain park has its room, then up to the ridge
+  if (!open) y += 54 * Math.pow(smooth(120, 370, ax), 1.4) * walls + arms(x, z, ax) * (1 - inVillage * 0.6);
+  y += skirt(x, z, -205, -310, 265, 440, 1.12);
   const rollers = (fbm(x / 165 + 7, z / 165, 4) - 0.47) * 17 + (fbm(x / 36, z / 36 + 4, 3) - 0.46) * 2.1;
   y += rollers * (1 - inVillage) * smooth(-80, 150, z + 60);
   y += (fbm(x / 60, z / 60, 2) - 0.45) * 1.2 * inVillage;                 // the village is not perfectly flat
-  return massif(x, z, ax, y) + reliefAt(x, z);
+  // the baked wear belongs to the old bowl: it is kept on the lift's side, and left off the new face and the new peaks
+  return massif(x, z, ax, y) + crown(x, z) + reliefAt(x, z) * (1 - smooth(-60, 60, x - axisX(z))) * smooth(-200, -60, z);
 }
 
 // ---------- the grid the mesh is built from ----------

@@ -399,7 +399,7 @@
 .status--closed { background: var(--hokkaido-night); color: var(--powder-white); padding-top: 1.5rem; }
 .status--closed::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 0.6875rem; border-radius: var(--r-sign) var(--r-sign) 0 0; background: repeating-linear-gradient(-50deg, var(--powder-white) 0 0.6rem, var(--hokkaido-night) 0.6rem 1.2rem); }
 
-.corner { position: absolute; left: var(--left); top: var(--top); display: flex; flex-wrap: wrap; gap: 0.5rem; padding-right: 8.5rem; z-index: 2; }
+.corner { position: absolute; left: calc(var(--left) + 5.75rem); top: var(--top); display: flex; flex-wrap: wrap; gap: 0.5rem; padding-right: 8.5rem; z-index: 2; }
 
 .post { transform: translateY(1.5rem); transition: transform 560ms var(--ease); }
 .is-in > .post { transform: none; }
@@ -513,3 +513,33 @@
 
 /* Buttons that wrap: two lines are fine, cut-off words are not. */
 .pd .lop-btn { padding: 0.5rem 1.25rem; text-align: center; }
+
+/* The camera centres the rider within the actual drag surface above the controls. */
+.creator { display: grid; grid-template-columns: minmax(0,1fr) min(47%,29rem); gap: .75rem; padding: var(--top) var(--right) var(--low) var(--left); }
+.rider-preview { display: grid; grid-template-rows: minmax(0,1fr) auto; min-height: 0; min-width: 0; }
+.tab--menu { position: absolute; top: var(--top); left: var(--left); z-index: 4; pointer-events: auto; }
+[data-phase="loading"] .tab--menu, [data-phase="creator"] .tab--menu { display: none; }
+.tab--clip { position: absolute; top: calc(var(--top) + 3.75rem); right: calc(var(--right) + 3.75rem); height: 3.25rem; z-index: 3; }
+.welcome-card, .walk-quick { pointer-events: auto; }
+.welcome-card { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(92vw, 26rem); padding: 1.15rem 1.2rem 1.25rem; display: grid; gap: .7rem; background: #101e2dee; color: #fff; border: 1px solid #fff3; border-radius: 16px; box-shadow: 0 16px 40px #050c1566; }
+.welcome-card h2 { font-size: 1.55rem; }
+.welcome-card p { color: #d7e4f2; }
+.walk-quick { position: absolute; left: var(--left); top: calc(var(--top) + 4.4rem); display: grid; gap: .45rem; }
+.walk-quick button { min-height: 46px; padding: 0 1rem; }
+.hot-menu { display: grid; gap: .45rem; padding: 1rem 1.1rem 1.15rem; min-width: min(92vw, 22rem); }
+.hot-sign { min-height: 46px; padding: .45rem .8rem; text-align: left; border-radius: 8px; background: #ffffff12; }
+.hot-sign:hover { background: #ffffff22; }
+.hot-sill { color: #ffcf82; font-size: .9rem; }
+.rider-stage { pointer-events: auto; touch-action: none; cursor: grab; }
+.rider-stage:active { cursor: grabbing; }
+.rider-controls { justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; background: var(--night-92); color: white; border-radius: var(--r-paper); box-shadow: var(--lift-2); }
+.rider-controls button { padding: .35rem .72rem; text-align: center; min-width: 2.5rem; min-height: 2.7rem; font-size: .95rem; font-weight: 700; }
+.rider-controls button:is(:first-child,:last-child) { font-size: 1.32rem; color: var(--spray-cyan); }
+.rider-controls button:hover { text-decoration: underline; }
+@media (orientation: portrait) {
+  .creator { grid-template-columns: 1fr; grid-template-rows: 43% minmax(0,1fr); gap: .5rem; }
+}
+@media (max-width: 36rem), (max-height: 27rem) {
+  .creator { padding: max(.35rem,env(safe-area-inset-top)) max(.35rem,env(safe-area-inset-right)) max(.35rem,env(safe-area-inset-bottom)) max(.35rem,env(safe-area-inset-left)); }
+  .rider-controls button { padding: .2rem .45rem; font-size: .84rem; }
+}

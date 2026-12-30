@@ -4,14 +4,23 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clamp, lerp, smooth, fbm, rng, axisX, nearLift, X_HALF, Z_MIN, Z_MAX } from "./land.js";
-import { clearance as open, glade as gladeAt, RUNS } from "./course.js";
+import { clearance as open, roomAt, mid, glade as gladeAt, cutAt, RUNS } from "./course.js";
+import { apart, parkX } from "./park.js";
 import { kept } from "./hits.js";
 import { blocked, packed, VILLAGE_TREES } from "./places.js";
 import { G, SUN_AZ } from "./atmos.js";
 import { treeTextures, treeMaterials } from "./treeskin.js";
 import { bakeSheet, cardLayer, cardMaterial, plantFar, NAMES, VIEWS } from "./cards.js";
 
-const clearance = (x, z) => kept(x, z, 1.4) ? 0 : open(x, z);      // nothing grows on a jump, where you come down, or along a log
+// Metres clear of the snow you ride. Nothing grows on a jump, where you come down, or along a log. The banks beside the piste are
+// ridden too, so it counts from the top of those (and from the back of the course's berms): trunks stand behind, crowns lean over.
+// The short cuts beyond the gate are lanes between the trees, so nothing stands in those either.
+const clearance = (x, z) => {
+  if (kept(x, z, 1.4) || cutAt(x, z) > 0.02) return 0;
+  const c = open(x, z);
+  if (c <= 0 || c > 40) return c;
+  return c - roomAt(x, z) + 2;
+};
 
 const RAD = Math.PI / 180;
 
@@ -56,9 +65,12 @@ function plant(models, ctx) {
       const park = 0.5 * (1 - smooth(452, 512, alt));                  // open birch above it, up to the last trees
       const patchy = 0.42 + 0.58 * smooth(0.3, 0.56, fbm(x / 95 + 3, z / 95, 3));
       const upper = 1 - smooth(480, 620, z);                           // the open top half of the mountain you ski
-      const bowl = upper * (1 - smooth(120, 210, off));                // ... where the view stays open between the runs
-      const p = Math.max(wood, park) * patchy * lerp(1, 0.55, bowl);
+      // the island of trees the course bends round: thick, and in clumps with light between them
+      const isle = apart(z) * (x < mid(z) && x > parkX(z) ? 1 : 0);
+      const bowl = upper * (1 - smooth(120, 210, off)) * (1 - isle);   // ... where the view stays open between the runs
+      const p = Math.max(wood, park, 0.85 * isle) * lerp(patchy, 0.35 + 0.65 * smooth(0.34, 0.5, fbm(x / 38 + 3, z / 38, 3)), isle) * lerp(1, 0.55, bowl);
       const g = gladeAt(x, z);                                        // 1 in the heart of the run beyond the gate
+      const line = lerp(lerp(8, 3.4, smooth(480, 600, z)), 6, smooth(1020, 1080, z));        // ... and how wide the sure line down it is: open at the top, tight through the middle
       const high = smooth(380, 440, alt) * (1 - smooth(505, 535, alt)) * 0.09; // the last stunted trees above the forest
       groundNormal(x, z, n3);
       if (n3[1] < 0.7) continue;                                      // too steep to hold a tree
@@ -67,11 +79,11 @@ function plant(models, ctx) {
       if (u1 < p) {
         const dark = clamp(smooth(0.5, 0.64, fbm(x / 120 + 40, z / 120 + 7, 3)) * 0.8 + smooth(1340, 1430, z) * 0.3 + 0.16, 0, 1) * (1 - 0.85 * smooth(225, 370, alt));
         // beyond the gate the wood is thinned to birch you can turn between, with one sure line left clear
-        if (g > 0 && ((u5 * 7.13) % 1 > lerp(1, 0.3, g) || Math.abs(x - RUNS.gate.centre(z)) < 2.7)) continue;
+        if (g > 0 && ((u5 * 7.13) % 1 > lerp(1, 0.3, g) || Math.abs(x - RUNS.gate.centre(z)) < line)) continue;
         const rimed = alt > 400 && u2 < 0.34 && g < 0.5;                // up high, small spruce buried to the tip in rime
         const conifer = rimed || (u2 < dark && g < 0.5), name = rimed ? "spruce_C" : (conifer ? SPRUCE : BIRCH)[Math.floor(u3 * 6)], m = models.get(name);
         const s = (conifer ? 0.8 + u4 * u4 * 0.95 : 1.05 + u4 * 0.85) * stunt, cr = m.crown * s;
-        if (clearance(x, z) < (conifer ? 2 + cr : 3 + cr * 0.25) + u5 * 3 + upper * 5 || nearLift(x, z, 6.5 + cr)) continue;
+        if (clearance(x, z) < (conifer ? 2.5 + cr * 0.5 : 3 + cr * 0.25) + u5 * 2 + upper * 3 * (1 - isle) || nearLift(x, z, 6.5 + cr)) continue;
         // a leaning birch leans downhill
         add(name, x, z, s, name === "birch_B" ? Math.atan2(n3[0], n3[2]) + (u6 - 0.5) * 1.1 : yaw);
       } else if (u1 < p + high) {
@@ -82,7 +94,7 @@ function plant(models, ctx) {
       }
       // the small things you only notice close to: buried saplings, shrubs, snow pillows
       if (u6 < 0.13 * Math.max(wood, park) + high * 1.5 && off < 75) {
-        if (clearance(x + 1.7, z + 1.1) < 1.5 || nearLift(x, z, 3)) continue;
+        if (clearance(x + 1.7, z + 1.1) < 2.4 || nearLift(x, z, 3)) continue;
         if (z > 1348 && open(x + 1.7, z + 1.1)) continue;
         add(SMALL[Math.floor(u2 * 7)], x + 1.7, z + 1.1, 0.85 + u3 * 0.75, yaw * 1.7);
       }
@@ -102,8 +114,8 @@ function plant(models, ctx) {
       add(name, x, z, name === "spruce_C" ? 0.35 + u3 * 0.4 : name === "birch_C" ? 0.5 + u3 * 0.3 : 0.9 + u3 * 0.9, yaw);
     }
   }
-  // the few trees that stand in the village, placed by hand
-  for (const [name, x, z, s] of VILLAGE_TREES) add(name, x, z, s, (x * 7.3 + z) % 6.2832);
+  // the few trees that stand in the village and beside the summit, placed by hand. Any that a run now goes through is left out
+  for (const [name, x, z, s] of VILLAGE_TREES) if (z > 200 || clearance(x, z) > 1) add(name, x, z, s, (x * 7.3 + z) % 6.2832);
   for (const t of out) {
     t.gx = groundAt(t.x + 0.5, t.z) - groundAt(t.x - 0.5, t.z); t.gz = groundAt(t.x, t.z + 0.5) - groundAt(t.x, t.z - 0.5);   // the slope it stands on
     t.sink = (t.m.name && t.m.name.startsWith("pillow") ? 0.62 : t.m.small ? 0.1 : 0.12 + 0.55 * Math.hypot(t.gx, t.gz)) * t.s;   // a pillow is a swelling in the snow, not a thing sat on it. A trunk on a slope goes in deeper, so its downhill side is buried too

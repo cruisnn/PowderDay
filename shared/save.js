@@ -7,13 +7,19 @@ export const RUN_IDS = ["groomed", "park", "gate"];
 export const RIDER = {
   ride: "ski", stance: "regular", jacket: "bluebird", pants: "night", helmet: "snow", deck: "night",
   // the second colour and the cut of the jacket, what is on the head and the hands, and what is painted on the skis or the board
-  trim: "larch", pattern: "yoke", legs: "plain", fit: "easy", head: "helmet", lens: "bluebird", gloves: "night", boots: "snow", art: "plain", ink: "torii", pack: "none", skin: "3"
+  trim: "larch", pattern: "yoke", legs: "plain", fit: "easy", head: "helmet", lens: "bluebird", gloves: "night", boots: "snow", art: "plain", ink: "torii", pack: "none", skin: "3",
+  helmetSticker: "none", helmetTopper: "none", eyewear: "goggles_cyl",
+  jacketStyle: "shell", pantsStyle: "regular", scarf: "none", scarfColour: "torii", gloveStyle: "gloves",
+  boardType: "allmtn", boardWidth: "standard", stanceWidth: "medium", bindingAngles: "duck15",
+  skiType: "allmtn", skiWidth: "standard", deckGraphic: "lop_peaks", bindings: "night", bootStyle: "alpine",
+  poles: "standard", specialCape: "none"
 };
 
 const blank = () => ({
   v: 1,
   glasses: [],                                   // resort ids the visitor says they have skied
   stamps: { kit: 0, forecast: 0, partner: 0, beacon: 0, rules: 0 }, // time earned in ms, 0 = not yet
+  capeUnlocked: false,
   rides: 0,                                      // chairlift rides taken
   runs: {},                                      // run id -> { count, best (seconds), top (km/h), score }
   splits: {},                                    // run id -> [seconds at a quarter, a half and three quarters of the way down], from the best time
@@ -34,6 +40,7 @@ export function createSave(storage) {
       if (got && got.v === 1) {
         const base = blank();
         data = { ...base, ...got, stamps: { ...base.stamps, ...got.stamps }, settings: { ...base.settings, ...got.settings }, runs: { ...got.runs }, splits: { ...got.splits }, goals: { ...got.goals }, seen: { ...got.seen }, rider: { ...base.rider, ...got.rider } };
+        if (Object.values(data.runs).some(r => r?.count > 0)) data.capeUnlocked = true;
         if (!Array.isArray(data.glasses)) data.glasses = [];
       }
     }
@@ -57,12 +64,14 @@ export function createSave(storage) {
     stampCount: () => STAMP_IDS.filter((id) => data.stamps[id]).length,
     gateUnlocked: () => STAMP_IDS.every((id) => data.stamps[id]),
 
+    unlockCape() { if (!data.capeUnlocked) { data.capeUnlocked = true; write("cape"); } },
     ride() { data.rides++; write("rides"); },
     // score: out of 100 from the judges on the slopestyle course, points everywhere else. The best is kept beside the best time
     recordRun(run, { time, top, score }) {
       const r = data.runs[run] || { count: 0, best: 0, top: 0 };
       const first = r.count === 0, faster = first || time < r.best, judged = score !== undefined, higher = judged && !(score <= r.score);
       r.count++; if (faster) r.best = time; if (top > r.top) r.top = top; if (higher) r.score = score;
+      data.capeUnlocked = true;
       data.runs[run] = r; write("runs");
       return judged ? { first, faster, higher } : { first, faster };
     },
