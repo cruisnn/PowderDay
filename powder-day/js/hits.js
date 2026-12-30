@@ -9,21 +9,24 @@ import { RUNS } from "./course.js";
 // high: metres from the hill to the lip. ramp: metres of ramp. wide: across the lip. The ramp curves up, so the snow throws you.
 const KINDS = {
   kicker: { high: 1.35, ramp: 8, wide: 5.5, bend: 1.9, tail: 1.5 },       // shaped by hand beside the piste
-  booter: { high: 2.05, ramp: 10.5, wide: 7, bend: 1.9, tail: 2.2 },      // the big one
-  roller: { high: 1.15, ramp: 8, wide: 12, bend: 0, tail: 8 },            // a wave in the snow right across the run: no lip, you lift off it if you are quick
+  booter: { high: 2.05, ramp: 10.5, wide: 7, bend: 1.9, tail: 2.2 },      // the big one (backcountry only)
+  roller: { high: 1.05, ramp: 9, wide: 13, bend: 0, tail: 9 },            // a broad wave in the snow across the run: no lip, natural flow
+  crest: { high: 1.25, ramp: 11, wide: 11, bend: 0, tail: 13 },           // a natural sloping snow crest that rolls smoothly downhill
+  bump: { high: 0.78, ramp: 6.5, wide: 7.5, bend: 0, tail: 7.5 },         // a natural off-centre sloping snow bump
   lip: { high: 1.5, ramp: 7.5, wide: 8, bend: 1.7, tail: 2.2 },           // a wind lip: soft, wide, in the powder
-  side: { high: 1.2, ramp: 9, wide: 5, bend: 1.8, tail: 3 },              // a lip the wind has left on the bank beside the piste
+  side: { high: 0.95, ramp: 9.5, wide: 6, bend: 0, tail: 8.5 },           // a natural wind-drifted swell on the bank beside the piste
   pillow: { high: 1.0, ramp: 4.5, wide: 4.5, bend: 1.5, tail: 1.6 }       // a boulder or a stump with a metre of snow on its head
 };
-// [run, kind, z of the lip, metres to the left of the middle of the run]
+// [run, kind, z of the crest or lip, metres to the left of the middle of the run]
+// Main groomed run carries only natural sloping bumps, rollers, crests and side banks (no built jumps).
 const JUMPS = [
-  ["groomed", "kicker", 196, 8], ["groomed", "roller", 292, 0], ["groomed", "booter", 372, -9], ["groomed", "kicker", 486, 9],
-  ["groomed", "roller", 590, 0], ["groomed", "roller", 616, 0], ["groomed", "booter", 708, 6], ["groomed", "kicker", 838, -6],
-  ["groomed", "roller", 930, 0], ["groomed", "booter", 1016, -4], ["groomed", "kicker", 1128, 5], ["groomed", "booter", 1236, -3],
+  ["groomed", "bump", 196, 7], ["groomed", "roller", 292, 0], ["groomed", "crest", 372, -6], ["groomed", "bump", 486, 8],
+  ["groomed", "roller", 590, 0], ["groomed", "roller", 616, 0], ["groomed", "crest", 708, 4], ["groomed", "bump", 838, -5],
+  ["groomed", "roller", 930, 0], ["groomed", "crest", 1016, -3], ["groomed", "bump", 1128, 4], ["groomed", "crest", 1236, -2],
   ["gate", "lip", 214, 0], ["gate", "lip", 306, 6], ["gate", "pillow", 408, -4], ["gate", "pillow", 424, -4], ["gate", "pillow", 440, -4],
   ["gate", "lip", 528, 0], ["gate", "pillow", 636, 1], ["gate", "pillow", 654, 1], ["gate", "lip", 752, 0], ["gate", "booter", 872, 0],
   ["gate", "pillow", 972, 0], ["gate", "pillow", 990, 0], ["gate", "lip", 1078, 0], ["gate", "booter", 1206, 0],
-  // side hits: where the wind has built a lip on the bank beside the piste. Up on the rider's right at first, then on the left once the rope has gone
+  // natural wind-drifted snow swells along the bank beside the piste
   ["groomed", "side", 232, -27], ["groomed", "side", 318, -27], ["groomed", "side", 448, -27],
   ["groomed", "side", 738, 15.5], ["groomed", "side", 876, 15.5], ["groomed", "side", 1046, 15.5], ["groomed", "side", 1168, 15.5], ["groomed", "side", 1204, -15.5]
 ];
