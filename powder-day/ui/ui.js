@@ -84,6 +84,14 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
     close: (name) => { const p = panels.find((x) => x.name === name); if (p) p.close(); },
     closeAll: () => { for (const p of [...panels].reverse()) p.close(true, "phase"); }
   };
+  // A button that has just been clicked would keep the focus, and the next Space would press it again instead of reaching the skier.
+  // In a live run every button lets go at once. On the chair, on foot, or with the run paused or frozen, only a real click does it, so nobody working by keyboard loses their place.
+  undo.on(el, "click", (e) => {
+    const b = e.target.closest && e.target.closest("button, a");
+    if (!b || b.closest("dialog") || !["run", "lift", "patio"].includes(state.phase)) return;
+    const riding = state.phase === "run" && !state.hike && !state.paused && !state.frozen;
+    if (riding || e.detail !== 0) b.blur();
+  }, true);
   const menuBtn = h("button.tab.tab--menu", { type: "button", "aria-label": "Signpost Menu", onclick: () => ctx.open("signpost") }, "Menu");
   const paintMenu = () => { menuBtn.hidden = ["loading", "title", "creator"].includes(state.phase); };
   paintMenu();

@@ -53,7 +53,8 @@ float lopAir( vec3 ro, vec3 d, float dist ) {
 }
 vec3 lopAirCol( vec3 d ) {
 	float s = max( dot( d, uSunDir ), 0.0 );
-	return mix( uFogCol, uFogSun, s * s * s * s * s * s );
+	float mie = s * s * s * s;
+	return mix( uFogCol, uFogSun, mie * mie * s * s ) + uFogSun * ( 0.045 * mie );
 }
 vec3 lopFog( vec3 col, vec3 wp ) {
 	vec3 d = wp - cameraPosition; float dist = length( d ); d /= max( dist, 0.0001 );
@@ -134,8 +135,8 @@ const NIGHT = { zen: "#060c16", hor: "#101c2c", skyI: 1, amb: 2.2, sunCol: "#fff
 // The first thing a new visitor sees. Light enough to read the village and the mountain behind it, with the lamps still on.
 const BLUE_HOUR = { ...NIGHT, zen: "#24436c", hor: "#93adc6", amb: 2.1, fog: "#7691ad", fogSun: "#9db4ca", fogDen: 0.00075, fogH: 1200, stars: 0.45, snow: 0.55, lamp: 0.85, exposure: 1.4 };
 const IN_CLOUD = { ...BLUE_HOUR, zen: "#7ea3c8", hor: "#a9c2da", amb: 1.0, fog: "#9fb6cc", fogSun: "#c9d8e6", fogDen: 0.0012, fogH: 2000, stars: 0, snow: 0.4, lamp: 0.1, exposure: 1.1 };
-const BLUEBIRD = { zen: "#0b4496", hor: "#9ccbee", skyI: 1.15, amb: 1, sunCol: "#fff1dc", sunI: 5.6, sunEl: 24, fog: "#a6cfee", fogSun: "#ffffff", fogDen: 0.00014, fogH: 520, cloudBase: 110, cloudTop: 262, cloudDen: 0.05, shade: "#e9f5ff", stars: 0, snow: 0, lamp: 0, dust: 1, exposure: 0.92 };
-const LATE = { ...BLUEBIRD, zen: "#0a3a84", hor: "#a9c9e6", skyI: 1.0, amb: 1.75, shade: "#ecf4f0", sunCol: "#ffdfaf", sunI: 5.6, sunEl: 11, fog: "#aebfd0", fogSun: "#ffe9cc", fogDen: 0.00024, cloudDen: 0, dust: 0.4, exposure: 0.98 };
+const BLUEBIRD = { zen: "#083d8c", hor: "#a8d4f2", skyI: 1.18, amb: 0.94, sunCol: "#fff1dc", sunI: 5.75, sunEl: 24, fog: "#a6cfee", fogSun: "#ffffff", fogDen: 0.00014, fogH: 520, cloudBase: 110, cloudTop: 262, cloudDen: 0.05, shade: "#dcecff", stars: 0, snow: 0, lamp: 0, dust: 1, exposure: 0.92 };
+const LATE = { ...BLUEBIRD, zen: "#0a3a84", hor: "#b7c9dc", skyI: 1.0, amb: 1.62, shade: "#e7f0ea", sunCol: "#ffd7a4", sunI: 5.7, sunEl: 11, fog: "#aebfd0", fogSun: "#ffd4a8", fogDen: 0.00024, cloudDen: 0, dust: 0.4, exposure: 0.98 };
 const DUSK = { ...NIGHT, zen: "#0a2446", hor: "#6f93bb", skyI: 1, amb: 1.25, sunEl: 6, fog: "#54789f", fogSun: "#7c9cbd", fogDen: 0.00035, fogH: 900, cloudDen: 0, stars: 0.6, snow: 0.2, lamp: 0.9, exposure: 1.25 };
 const ENV = [
   [0.0, NIGHT], [0.82, NIGHT], [1.12, BLUE_HOUR], [1.34, BLUE_HOUR],
@@ -159,13 +160,19 @@ vec3 h33( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( 
 void main() {
 	vec3 d = normalize( vDir );
 	float up = clamp( d.y, 0.0, 1.0 ), mu = max( dot( d, uSunDir ), 0.0 );
-	vec3 c = mix( uHor, uZen, pow( up, 0.46 ) ) * uSkyI;
+	vec3 c = mix( uHor, uZen, pow( up, 0.42 ) ) * uSkyI;
 	vec3 air = mix( uFogCol, uFogSun, mu * mu * mu * mu * mu * mu );
 	c = mix( c, air, exp( - up * 11.0 ) );
 	float m2 = mu * mu, m8 = m2 * m2 * m2 * m2, m64 = m8 * m8 * m8 * m8 * m8 * m8 * m8 * m8;
-	c += uSunCol * ( 0.011 * m8 + 0.047 * m64 ) * mix( 1.0, 0.35, uBake );
+	float low = 1.0 - smoothstep( 0.08, 0.42, uSunDir.y );
+	c += uSunCol * ( 0.014 * m8 + 0.055 * m64 + 0.028 * pow( mu, 10.0 ) ) * mix( 1.0, 0.35, uBake );
+	c += uSunCol * ( 0.03 * m8 ) * low;
+	vec3 alpenglow = mix( uHor, vec3( 1.0, 0.7, 0.48 ), 0.38 * low );
+	c = mix( c, alpenglow * uSkyI, exp( - up * 8.5 ) * 0.2 * low );
+	c = mix( c, vec3( 0.52, 0.66, 0.82 ) * uSkyI, ( 1.0 - up ) * exp( - up * 16.0 ) * 0.14 );
 	if ( uBake < 0.5 ) {
 		c += uSunCol * ( 0.9 * pow( m64, 14.0 ) + 14.0 * smoothstep( 0.99991, 0.99996, dot( d, uSunDir ) ) );
+		c += uSunCol * ( 0.12 * pow( mu, 18.0 ) ) * mix( 0.45, 1.0, low );
 		if ( uStars > 0.001 && d.y > 0.0 ) {
 			vec3 p = d * 190.0, id = floor( p ), r = h33( id );
 			float tw = 0.75 + 0.25 * sin( uTime * ( 1.5 + r.z * 3.0 ) + r.y * 40.0 );

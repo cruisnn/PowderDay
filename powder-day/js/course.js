@@ -35,8 +35,10 @@ export const RUNS = {
   }
 };
 for (const r of Object.values(RUNS)) r.start.x = r.centre(r.start.z);
-// the line each run leads you down, without the weave you steer yourself. Hands off, you follow the bends
-RUNS.groomed.off = mid; RUNS.park.off = parkX; RUNS.gate.off = sweep;
+// Hands off, follow the air line from the split and the expert chute through the glade.
+RUNS.groomed.off = mid;
+RUNS.park.off = (z) => parkX(z) + 11 * smooth(PARK.top + 14, 164, z);
+RUNS.gate.off = RUNS.gate.centre;
 // where a run ends
 export const finishZ = (run) => RUNS[run].finish || FINISH_Z;
 // Short cuts through the trees beyond the gate: straight lanes across the inside of the long bend, for anyone who sees them. [z in, z out]

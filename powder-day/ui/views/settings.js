@@ -35,6 +35,7 @@ export function settingsPanel(ctx, { paused } = {}) {
     paused ? h("button.lop-btn.backside-resume", { type: "button", onclick: resume }, symbol("play"), "Resume") : null,
     paused && s.phase === "run" ? h("button.lop-btn.lop-btn--dark.backside-again", { type: "button", onclick: () => game.act("again") }, symbol("again"), "Start this run again") : null,
     paused && (s.phase === "run" || s.phase === "lift") ? h("button.lop-btn.lop-btn--quiet.backside-summit", { type: "button", onclick: () => game.act("summit") }, "Choose Another Run (Summit)") : null,
+    paused && s.phase === "run" && ctx.root.dataset.touch !== "yes" ? h("p.lop-fine.punch-note", null, "A and D steer, W tucks, S brakes. Space jumps and grabs. Q and E butter on the nose and the tail. R starts again, F freezes the picture.") : null,
     punch("Sound", [[true, "On"], [false, "Off"]], !!save.setting("sound"), (v) => save.setting("sound", v), "M does the same."),
     punch("Motion", [["auto", "Auto"], ["reduced", "Calm"], ["full", "Full"]], save.setting("motion"), (v) => save.setting("motion", v), "Auto follows your device. Calm swaps movement for a fade."),
     punch("Picture quality", [["auto", "Auto"], ["lite", "Lite"], ["full", "Full"]], save.setting("quality"), (v) => { save.setting("quality", v); game.act("quality", { level: v }); }, "Lite is kinder to older devices."),

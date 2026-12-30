@@ -70,10 +70,11 @@ export const VILLAGE_Z = 1480;
 function slopeAt(z) {
   // tan of the pitch along the fall line
   let s = 0.02;
-  s += smooth(40, 135, z) * 0.46;      // roll over into the bowl, about 26 degrees
-  s -= smooth(520, 730, z) * 0.21;     // eases into the trees, about 15 degrees
-  s -= smooth(1150, 1340, z) * 0.22;   // run-out
-  s -= smooth(1340, 1430, z) * 0.05;   // flat village
+  s += smooth(40, 135, z) * 0.43;     // upper face, 24 degrees
+  s -= smooth(414, 462, z) * 0.07;    // middle face, 21 degrees
+  s -= smooth(740, 790, z) * 0.06;    // lower face, 18 degrees
+  s -= smooth(1110, 1320, z) * 0.27;
+  s -= smooth(1340, 1430, z) * 0.05;
   if (z < 0) s = lerp(0.02, -0.05, smooth(0, -140, z)); // behind the summit the ground dips a little before the headwall
   return s;
 }
@@ -245,6 +246,27 @@ export function heightFn(x, z) {
   }
   return y;
 }
+// Across the piste the traverse falls 8.5 cm per metre. The uphill cut and
+// downhill fill taper back into the mountain beyond the edges of the bench.
+export const BENCHES = [438, 765, 1110].map((z, i) => ({
+  x: runMid(z), z, dir: i === 1 ? -1 : 1, y: base(z), half: 10.3
+}));
+function piste(x, z) {
+  for (const b of BENCHES) {
+    if (Math.abs(z - b.z) > 72) continue;
+    const across = (x - b.x) * b.dir, along = z - b.z - 0.24 * across;
+    const d = Math.abs(along) - b.half;
+    if (d >= 48) continue;
+    const cut = b.y - 0.085 * across - 0.052 * along;
+    // Blend the grade at each edge over four metres, then repay the
+    // difference in height gradually on the face beyond it.
+    const edge = z - Math.sign(along) * d;
+    const beyond = d > 2 ? d : Math.max(0, d + 2) ** 2 / 8;
+    const face = cut + Math.sign(along) * beyond * (0.052 - slopeAt(edge));
+    return lerp(face, base(z), smooth(3, 48, d));
+  }
+  return base(z);
+}
 function wild(x, z) {
   const ax = Math.abs(x - axisX(z));
   const open = x > axisX(z);
@@ -258,7 +280,10 @@ function wild(x, z) {
   y += rollers * (1 - inVillage) * smooth(-80, 150, z + 60);
   y += (fbm(x / 60, z / 60, 2) - 0.45) * 1.2 * inVillage;                 // the village is not perfectly flat
   // the baked wear belongs to the old bowl: it is kept on the lift's side, and left off the new face and the new peaks
-  return massif(x, z, ax, y) + crown(x, z) + reliefAt(x, z) * (1 - smooth(-60, 60, x - axisX(z))) * smooth(-200, -60, z);
+  const natural = massif(x, z, ax, y) + crown(x, z) + reliefAt(x, z) * (1 - smooth(-60, 60, x - axisX(z))) * smooth(-200, -60, z);
+  if (z < 105 || z > 1435 || ax > 55) return natural;
+  const on = smooth(105, 180, z) * (1 - smooth(1375, 1435, z)) * (1 - smooth(runHalf(z) + 1, runHalf(z) + 21, Math.abs(x - runMid(z))));
+  return on ? lerp(natural, piste(x, z), on) : natural;
 }
 
 // ---------- the grid the mesh is built from ----------
@@ -321,9 +346,11 @@ export const pathTurn = (z) => Math.sin(pathPhase(z)) * smooth(RUN_Z0, RUN_Z0 + 
 export const LIFT = (() => {
   const bottom = { x: -88, z: 1438 }, top = { x: BENCH.x, z: BENCH.z };
   const at = (u) => ({ x: lerp(bottom.x, top.x, u), z: lerp(bottom.z, top.z, u) });
-  // nine towers spaced evenly up the line, and one more where the slope rolls over below the top station
+  // Move two spans away from the wallride and the corner hip.
   const us = [0];
   for (let k = 1; k <= 9; k++) us.push(k / 10);
+  us[3] = (bottom.z - 945) / (bottom.z - top.z);
+  us[6] = (bottom.z - 624) / (bottom.z - top.z);
   us.push(0.96, 1);
   const N = us.length - 2;
   // the first and last are the stations: their rope height is fixed by the building, so only towers are raised

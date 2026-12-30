@@ -2,10 +2,11 @@
 // and the six letters hung over the snow. hits.js says where it all is and how it rides. This file only draws it.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { clamp } from "./land.js";
+import { clamp, BENCHES, runHalf } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line } from "./assets.js";
 import { lineX } from "./park.js";
+import { ROCKS } from "./places.js";
 import { HITS, LOGS, FLAGS, LETTERS, WORD } from "./hits.js";
 import { TOKENS } from "../../shared/content.js";
 
@@ -44,6 +45,63 @@ function trunk(len, r, seed) {
   return g.rotateX(Math.PI / 2).translate(0, 0, len / 2);
 }
 
+// Batch all the faceted stone, cornices and timber into one vertex-colour
+// mesh. The dark ring under the overhang keeps each drop legible in shade.
+function mountainDetails(G) {
+  const parts = [], colour = new THREE.Color();
+  function paint(geo, tint) {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position;
+    const rgb = new Float32Array(p.count * 3);
+    colour.set(tint);
+    for (let i = 0; i < p.count; i++) colour.toArray(rgb, i * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+    parts.push(g);
+  }
+  function stone(x, y, z, rx, ry, rz, yaw, stump = false) {
+    const sides = stump ? 8 : 7;
+    const layer = (top, bottom, height, at, tint, flare) => {
+      const g = new THREE.CylinderGeometry(top, bottom, height, sides, 1).rotateY(yaw).toNonIndexed();
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const a = p.getX(i), b = p.getZ(i), t = p.getY(i);
+        const facet = 1 + 0.12 * Math.sin(5 * a + yaw + 3 * b);
+        p.setXYZ(i, x + rx * (a * facet + t * 0.12), y + ry * (at + t + 0.07 * a - b * 0.06), z + rz * (b * facet + flare));
+      }
+      g.computeVertexNormals();
+      paint(g, tint);
+    };
+    layer(0.8, 1.08, 1.45, 0.015, stump ? 0x49352b : 0x333942, 0);
+    layer(0.96, 0.82, 0.19, 0.76, 0xbad4e4, 0.065);
+    layer(0.53, 0.96, 0.22, 0.96, 0xf8fcff, 0.065);
+  }
+  for (const r of ROCKS) stone(r.x, G(r.x, r.z), r.z, r.r, r.high, r.r, r.yaw);
+  for (const j of HITS) {
+    if (j.kind === "cliff" || j.kind === "drop") {
+      for (let i = -3; i <= 3; i++) {
+        const x = j.x + i * j.wide / 7, z = j.z + j.tail * 0.55;
+        const h = j.high * (0.87 + 0.05 * Math.sin(i * 7 + z));
+        stone(x, G(x, j.z) - h - 0.06, z, j.wide / 9, h, j.tail * 0.59, i * 1.7);
+      }
+    } else if (j.kind === "pillow") {
+      const x = j.x + 0.9, z = j.z + 1;
+      stone(x, G(x, j.z) - 1.3, z, 0.66, 1.15, 0.7, j.z, true);
+    }
+  }
+  // Rest bench and the patrol's rack, tucked uphill of the trail board.
+  const x = 7, z = 55, y = G(x, z), timber = 0x7e4931;
+  const plank = (dx, dy, dz, w, h, d, c = timber) => paint(new THREE.BoxGeometry(w, h, d).translate(x + dx, y + dy, z + dz), c);
+  for (const d of [-1.05, 1.05]) plank(d, 0.13, 0, 0.16, 0.7, 0.48);
+  for (const d of [-0.2, 0, 0.2]) plank(0, 0.49, d, 2.65, 0.095, 0.18);
+  plank(0, 0.57, 0, 2.57, 0.08, 0.52, 0xf3f8ff);
+  for (const d of [2, 3.6]) plank(d, 0.5, 0, 0.1, 1.8, 0.12);
+  for (const h of [0.35, 1.14]) plank(2.8, h, 0, 1.8, 0.14, 0.08);
+  for (let i = 0; i < 8; i++) {
+    const h = 1.95 + Math.sin(i * 4) * 0.18;
+    paint(new THREE.CylinderGeometry(0.024, 0.034, h, 6).rotateZ(-0.09).translate(x + 2.22 + i * 0.16, y + h / 2, z - 0.1), i % 2 ? CANE : 0xc73529);
+  }
+  return mergeGeometries(parts, false);
+}
+
 export function hitscene(ctx) {
   const G = ctx.groundAt, group = new THREE.Group(); group.name = "hits"; ctx.scene.add(group);
   const std = (o, key) => hook(new THREE.MeshStandardMaterial(o), { key: "hits-" + key, defines: { LOP_NO_FLOOR: "" } });
@@ -53,10 +111,35 @@ export function hitscene(ctx) {
 
   function build(forest) {
     const bamboo = std({ vertexColors: true, roughness: 0.55, metalness: 0 }, "cane");
+    const details = new THREE.Mesh(mountainDetails(G), std({ vertexColors: true, roughness: 0.91 }, "basalt"));
+    details.name = "basalt and cornices"; details.castShadow = details.receiveShadow = true;
+    group.add(details);
+    const hazards = [];
+    for (const b of BENCHES) for (const side of [-1, 1]) {
+      const dx = side * (runHalf(b.z) - 1);
+      hazards.push([b.x + dx, b.z + b.half + b.dir * 0.24 * dx]);
+    }
+    for (const j of HITS) if (j.kind === "cliff" || j.kind === "drop") {
+      for (const side of [-1, 1]) hazards.push([j.x + side * (j.wide / 2 + 0.35), j.z - 0.65]);
+    }
+    const stake = new THREE.CylinderGeometry(0.033, 0.045, 2.4, 7, 12).translate(0, 0.9, 0).toNonIndexed();
+    const pos = stake.attributes.position, paint = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    stake.setAttribute("color", paint);
+    for (let i = 0; i < pos.count; i++) {
+      const row = Math.floor(i / (7 * 6));
+      tint.set(row > 8 ? CANE : row % 2 ? 0xd62d20 : 0xffedaa);
+      paint.setXYZ(i, tint.r, tint.g, tint.b);
+    }
+    const markers = new THREE.InstancedMesh(stake, bamboo, hazards.length);
+    hazards.forEach(([x, z], i) => {
+      O.position.set(x, G(x, z), z); O.rotation.z = i % 2 ? 0.065 : -0.065; O.updateMatrix();
+      markers.setMatrixAt(i, O.matrix);
+    });
+    markers.name = "striped hazard bamboo"; group.add(markers);
     // ---------- bamboo: a pair at every lip worth marking, and a pair for each pair of flags ----------
     const poles = [];
     for (const j of HITS) {
-      if (!j.bend || j.kind === "side") continue;     // a roller is only the shape of the hill, and nobody marks what the wind built
+      if (!j.bend || j.kind === "cliff" || j.kind === "drop") continue;     // a roller is only the shape of the hill, and nobody marks what the wind built
       for (const s of [-1, 1]) poles.push({ x: lineX(j, j.z - 0.1) + s * (j.wide / 2 + 0.55), z: j.z - 0.1, h: 1.25, lean: s * 0.05, flag: null });
     }
     for (const f of FLAGS) for (const s of [-1, 1]) poles.push({ x: f.x + s * f.half, z: f.z, h: 1.7, lean: s * 0.04, flag: f, s });
@@ -109,7 +192,7 @@ export function hitscene(ctx) {
       group.add(at);
       letters.push({ ...l, at, plate, slab, back, got });
     }
-    part.stats = { hits: HITS.length, logs: LOGS.length, flags: FLAGS.length };
+    part.stats = { rocks: ROCKS.length, hazards: hazards.length, hits: HITS.length, logs: LOGS.length, flags: FLAGS.length };
   }
 
   const near = (z, cam) => { const d = z - cam; return d > -25 && d < 190; };

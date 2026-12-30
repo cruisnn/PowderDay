@@ -1,42 +1,41 @@
 // What there is to do on the two long runs, as pure maths: snow built up to jump off, logs to slide, pairs of flags to
 // ride between and six letters to find. No three.js in here, so a whole run can be ridden and scored in Node.
 // Facing downhill (+z), +x is the rider's left. hitscene.js draws all of this, terrain.js puts the snow in the ground.
-import { clamp, lerp, smooth, heightAt } from "./land.js";
+import { clamp, smooth, LIFT } from "./land.js";
 import { lineX } from "./park.js";
 import { RUNS } from "./course.js";
 
 // ---------- jumps ----------
 // high: metres from the hill to the lip. ramp: metres of ramp. wide: across the lip. The ramp curves up, so the snow throws you.
 const KINDS = {
-  kicker: { high: 1.35, ramp: 8, wide: 5.5, bend: 1.9, tail: 1.5 },       // shaped by hand beside the piste
-  booter: { high: 2.05, ramp: 10.5, wide: 7, bend: 1.9, tail: 2.2 },      // the big one (backcountry only)
-  roller: { high: 1.05, ramp: 9, wide: 13, bend: 0, tail: 9 },            // a broad wave in the snow across the run: no lip, natural flow
-  crest: { high: 1.25, ramp: 11, wide: 11, bend: 0, tail: 13 },           // a natural sloping snow crest that rolls smoothly downhill
-  bump: { high: 0.78, ramp: 6.5, wide: 7.5, bend: 0, tail: 7.5 },         // a natural off-centre sloping snow bump
+  cliff: { high: 3.8, ramp: 19, wide: 8, bend: 1.45, tail: 1.8 },
+  drop: { high: 2.6, ramp: 14, wide: 6, bend: 1.6, tail: 1.5 },
   lip: { high: 1.5, ramp: 7.5, wide: 8, bend: 1.7, tail: 2.2 },           // a wind lip: soft, wide, in the powder
   side: { high: 0.95, ramp: 9.5, wide: 6, bend: 0, tail: 8.5 },           // a natural wind-drifted swell on the bank beside the piste
-  pillow: { high: 1.0, ramp: 4.5, wide: 4.5, bend: 1.5, tail: 1.6 }       // a boulder or a stump with a metre of snow on its head
+  pillow: { high: 1.65, ramp: 6.5, wide: 4.5, bend: 1.5, tail: 1.6 }       // a boulder or a stump with a metre of snow on its head
 };
 // [run, kind, z of the crest or lip, metres to the left of the middle of the run]
-// Main groomed run carries only natural sloping bumps, rollers, crests and side banks (no built jumps).
 const JUMPS = [
-  ["groomed", "bump", 196, 7], ["groomed", "roller", 292, 0], ["groomed", "crest", 372, -6], ["groomed", "bump", 486, 8],
-  ["groomed", "roller", 590, 0], ["groomed", "roller", 616, 0], ["groomed", "crest", 708, 4], ["groomed", "bump", 838, -5],
-  ["groomed", "roller", 930, 0], ["groomed", "crest", 1016, -3], ["groomed", "bump", 1128, 4], ["groomed", "crest", 1236, -2],
-  ["gate", "lip", 214, 0], ["gate", "lip", 306, 6], ["gate", "pillow", 408, -4], ["gate", "pillow", 424, -4], ["gate", "pillow", 440, -4],
-  ["gate", "lip", 528, 0], ["gate", "pillow", 636, 1], ["gate", "pillow", 654, 1], ["gate", "lip", 752, 0], ["gate", "booter", 872, 0],
-  ["gate", "pillow", 972, 0], ["gate", "pillow", 990, 0], ["gate", "lip", 1078, 0], ["gate", "booter", 1206, 0],
-  // natural wind-drifted snow swells along the bank beside the piste
-  ["groomed", "side", 232, -27], ["groomed", "side", 318, -27], ["groomed", "side", 448, -27],
-  ["groomed", "side", 738, 15.5], ["groomed", "side", 876, 15.5], ["groomed", "side", 1046, 15.5], ["groomed", "side", 1168, 15.5], ["groomed", "side", 1204, -15.5]
+  ["gate", "lip", 214, 0], ["gate", "cliff", 263, -11], ["gate", "lip", 306, 6],
+  ["gate", "drop", 364, 10], ["gate", "pillow", 408, -6], ["gate", "pillow", 424, -6],
+  ["gate", "pillow", 440, -6], ["gate", "cliff", 476, -13], ["gate", "lip", 528, 0],
+  ["gate", "drop", 578, 12], ["gate", "pillow", 636, 7], ["gate", "pillow", 654, 7],
+  ["gate", "cliff", 695, -12], ["gate", "lip", 752, 0], ["gate", "drop", 801, -12],
+  ["gate", "cliff", 872, 12], ["gate", "drop", 929, -11], ["gate", "pillow", 972, 6],
+  ["gate", "pillow", 990, 6], ["gate", "cliff", 1036, -12], ["gate", "lip", 1078, 0],
+  ["gate", "drop", 1146, 10],
+  ["gate", "pillow", 728, -11], ["gate", "pillow", 848, -12], ["gate", "pillow", 1100, -10],
+  ["lift", "drop", 351, -1], ["lift", "cliff", 402, 1], ["lift", "drop", 517, 2],
+  ["groomed", "side", 232, -27], ["groomed", "side", 318, -27],
+  ["groomed", "side", 876, 15.5], ["groomed", "side", 1168, 15.5]
 ];
 const lead = (run, z) => Math.atan((RUNS[run].off(z + 3) - RUNS[run].off(z - 3)) / 6);
 const heading = (run, z) => Math.atan((RUNS[run].centre(z + 4) - RUNS[run].centre(z - 4)) / 8);
 const sides = (h) => 0.7 + h * 1.15;
 export const HITS = JUMPS.map(([run, kind, z, left], i) => {
-  const K = KINDS[kind], x = RUNS[run].centre(z) + left;
+  const K = KINDS[kind], x = (run === "lift" ? LIFT.at((LIFT.bottom.z - z) / (LIFT.bottom.z - LIFT.top.z)).x : RUNS[run].centre(z)) + left;
   // m: how far it leans to the side for each metre down the hill, so its ramp lies along the run where the run bends
-  return { ...K, id: run + "-" + i, run, kind, x, m: Math.tan(heading(run, z)), z, z0: z - K.ramp, z1: z + K.tail, reach: K.wide / 2 + sides(K.high) };
+  return { ...K, id: run + "-" + i, run, kind, x, m: run === "lift" ? 0 : Math.tan(heading(run, z)), z, z0: z - K.ramp, z1: z + K.tail, reach: K.wide / 2 + sides(K.high) };
 });
 const riseOf = (j, u, z) => {
   const s = z - j.z0;

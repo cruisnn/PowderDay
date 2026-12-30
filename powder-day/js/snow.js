@@ -43,7 +43,9 @@ vec3 lopScan( sampler2D map, vec2 at, vec2 dx, vec2 dy, float per, vec2 turn ) {
 // a crystal flashes when it happens to mirror the light straight at you
 float lopGlint( vec3 l, vec3 v ) {
 	vec3 h = normalize( l + v );
-	return mix( smoothstep( 0.9955, 0.9995, dot( lopFacetA, h ) ) * lopDotA, smoothstep( 0.9955, 0.9995, dot( lopFacetB, h ) ) * lopDotB, lopFacetMix ) * lopGlintAmt;
+	float spark = mix( smoothstep( 0.9948, 0.9994, dot( lopFacetA, h ) ) * lopDotA, smoothstep( 0.9948, 0.9994, dot( lopFacetB, h ) ) * lopDotB, lopFacetMix );
+	float view = 0.72 + 0.28 * max( dot( v, l ), 0.0 );
+	return spark * lopGlintAmt * view;
 }
 `;
 
@@ -253,14 +255,16 @@ const SURFACE = /* glsl */`
 	lopSnow = 1.0 - rock;
 	// packed snow is a shade greyer, and scuffed where people have walked
 	float trod = trodden * ( 0.045 + 0.05 * nB.x );
-	vec3 snowCol = vec3( 0.9, 0.925, 0.955 ) * ( 1.0 - 0.035 * cut ) * ( 1.0 - 0.04 * churn ) * ( 1.0 - trod ) * ( 1.0 - 0.1 * rut ) * mix( vec3( 1.0 ), vec3( 0.9, 0.95, 0.985 ), ice );
+	vec3 snowCol = vec3( 0.9, 0.925, 0.955 ) * ( 1.0 - 0.045 * cut ) * ( 1.0 - 0.05 * churn ) * ( 1.0 - trod ) * ( 1.0 - 0.12 * rut ) * mix( vec3( 1.0 ), vec3( 0.88, 0.94, 0.99 ), ice );
+	snowCol *= mix( vec3( 1.0 ), vec3( 0.96, 0.975, 0.995 ), comb );
+	snowCol *= mix( 1.0, 0.975, near * ( 1.0 - ironed ) * ( 1.0 - ice ) );
 	diffuseColor.rgb = mix( snowCol, rockCol, rock );
-	// deep snow is matt, and a scoured patch catches the light
-	float dull = clamp( 0.56 + rough + 0.2 * churn + 0.05 * near * ( 1.0 - ironed ), 0.3, 1.0 );
-	roughnessFactor = mix( mix( dull, 0.3 + 0.1 * nB.y * nB.y, ice * ( 1.0 - cut ) * 0.8 ), 0.92, rock );
+	// deep snow is matt, corduroy keeps a dry groove, and a scoured patch catches the light
+	float dull = clamp( 0.56 + rough + 0.2 * churn + 0.05 * near * ( 1.0 - ironed ) + 0.1 * near * ( 1.0 - ironed ) * ( 1.0 - ice ) - 0.04 * comb, 0.3, 1.0 );
+	roughnessFactor = mix( mix( dull, 0.22 + 0.08 * nB.y * nB.y, ice * ( 1.0 - cut ) * 0.9 ), 0.92, rock );
 	normal = normalize( toView * normalize( mix( Nw, Nr, rock ) ) );
 	pit = mix( min( pit, 1.0 ), 1.0, max( rock, comb * 0.85 ) );
-	lopAO = pit * vColor.g * mix( 1.0, 0.55 + 0.45 * proud, rock ) * ( 1.0 - 0.13 * cut ) * press * ( 1.0 - 0.14 * rut ) * ( 1.0 - 0.5 * near * lopFloor( wp ).r );
+	lopAO = pit * vColor.g * mix( 1.0, 0.55 + 0.45 * proud, rock ) * ( 1.0 - 0.18 * cut ) * press * ( 1.0 - 0.16 * rut ) * ( 1.0 - 0.06 * comb ) * ( 1.0 - 0.5 * near * lopFloor( wp ).r );
 
 	// --- crystals: one facet per speck of snow about a pixel and a half across, wherever you stand ---
 	float cell = max( uPix * dist * 1.6, 0.003 ), lvl = log2( cell ), l0 = floor( lvl ), s0 = exp2( l0 );
@@ -269,7 +273,7 @@ const SURFACE = /* glsl */`
 	lopFacetA = normalize( normal + toView * ( lopH3( floor( qa ) ) * 2.0 - 1.0 ) * 0.72 );
 	lopFacetB = normalize( normal + toView * ( lopH3( floor( qb ) + 31.7 ) * 2.0 - 1.0 ) * 0.72 );
 	lopDotA = smoothstep( 0.5, 0.22, length( fract( qa ) - 0.5 ) ); lopDotB = smoothstep( 0.5, 0.22, length( fract( qb ) - 0.5 ) );
-	lopGlintAmt = lopSnow * 4.5 * ( 1.0 - 0.45 * ice ) * ( 1.0 - smoothstep( 60.0, 240.0, dist ) ) * near * smoothstep( 0.03, 0.14, dot( toEye, Ng ) );
+	lopGlintAmt = lopSnow * 4.7 * ( 1.0 + 0.7 * ice ) * ( 1.0 - 0.42 * ( 1.0 - ironed ) * ( 1.0 - ice ) ) * ( 1.0 - smoothstep( 60.0, 240.0, dist ) ) * near * smoothstep( 0.03, 0.14, dot( toEye, Ng ) );
 }
 `;
 

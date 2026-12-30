@@ -3,7 +3,7 @@
 // Facing downhill (+z), +x is the rider's left. A yaw of a turns a model's own +z to (sin a, cos a).
 import { clamp, smooth, fbm, LIFT } from "./land.js";
 import { mid, groomedHalf, RUNS, GATE, FINISH, ROPE_OFF, GATE_Z } from "./course.js";
-import { DROP, JUMPS, STAGE, inPark, parkSpan } from "./park.js";
+import { DROP, JUMPS, SPINE, STAGE, inPark, parkSpan } from "./park.js";
 
 // ---------- the lift line ----------
 const ldx = LIFT.top.x - LIFT.bottom.x, ldz = LIFT.top.z - LIFT.bottom.z;
@@ -60,7 +60,7 @@ for (let z = 140; z <= 1330; z += 38) {
 
 // --- the slopestyle course: flags at the corners of the start deck and at every lip. The steel and the contest dressing are parkscene.js ---
 for (const s of [-1, 1]) put("park_flag", DROP.x + s * (DROP.half - 0.6), DROP.edge - 0.6, 0, { zone: "park", sink: 0 });
-for (const J of JUMPS) for (const s of [-1, 1]) put("park_flag", J.x + s * (J.wK / 2 + 0.9), J.lip - 0.4, 0, { zone: "park", sink: 0 });
+for (const J of [...JUMPS, SPINE]) for (const s of [-1, 1]) put("park_flag", J.x + s * (J.wK / 2 + 0.9), J.lip - 0.4, 0, { zone: "park", sink: 0 });
 
 // --- the finish ---
 put("sign_post", 6.5, 1398, 0, { key: "sign-finish" });
@@ -106,6 +106,25 @@ put("hotel_block", -24.5, 1676, -Math.PI / 2, { zone: "road", r: 19, sink: 0.5 }
 put("barn_silo", 58, 1616, -1.9, { zone: "road", r: 12, sink: 0.4 });
 put("lamp_post", AVENUE(1576) + 9.2, 1576, Math.PI + AVENUE_YAW, { zone: "road" });
 put("lamp_post", AVENUE(1650) - 9.2, 1650, AVENUE_YAW, { zone: "road" });
+
+// The village loader requires a named GLB node for every solid. A buried
+// snow stake anchors the collision circle. hitscene draws the exposed basalt.
+export const ROCKS = [];
+function outcrop(run, z, offset, r) {
+  const axis = run === "gate" ? RUNS.gate.centre(z) : LIFT.at((LIFT.bottom.z - z) / (LIFT.bottom.z - LIFT.top.z)).x;
+  const rock = put("snow_stake", axis + offset, z, z * 0.37, {
+    kind: "rock", run, zone: "basalt", solid: true, sink: 4, r, high: 1.35 * r
+  });
+  ROCKS.push(rock);
+}
+for (const [z, offset, r] of [
+  [183, -10, 1.7], [242, 12, 2.2], [276, 14, 2.6], [327, -9, 1.7], [371, 18, 2.5],
+  [398, 9, 1.8], [449, 14, 2.1], [504, -8, 1.4], [536, 10, 2], [594, -10, 2.2],
+  [617, 14, 2.5], [671, -8, 1.55], [701, -20, 2.4], [734, 10, 1.85], [774, -9, 1.5],
+  [836, 10, 1.9], [860, -11, 2.1], [902, 8, 1.35], [950, -9, 1.45], [1003, 13, 1.9],
+  [1068, -8, 1.6], [1110, 9, 2], [1165, 12, 1.8]
+]) outcrop("gate", z, offset, r);
+for (const [z, offset, r] of [[328, 5, 1.7], [344, -7, 1.6], [369, 9, 2.2], [378, -6, 1.7], [410, -7, 2.2], [430, 7, 1.9], [506, -5, 1.45], [531, 9, 1.75]]) outcrop("lift", z, offset, r);
 
 export const PROPS = LIST;
 export const prop = (key) => LIST.find((p) => p.key === key);

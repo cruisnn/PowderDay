@@ -357,9 +357,10 @@
 .sheet--square::backdrop { background: linear-gradient(180deg, rgb(11 16 23 / 0) 38%, rgb(11 16 23 / 0.5) 62%); }
 .pd:has(> .sheet--square) > .view[data-view="village"] { opacity: 0; }
 .gear-card {
-  background: var(--powder-white); box-shadow: var(--lift-2); border-radius: var(--r-paper);
-  display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; min-height: 0; min-width: 0;
+  background: var(--powder-white); box-shadow: var(--lift-2); border-radius: 14px;
+  display: grid; grid-template-rows: auto auto auto auto minmax(0,1fr) auto; min-height: 0; min-width: 0;
   overflow: hidden; pointer-events: auto; color: var(--hokkaido-night);
+  border: 1px solid var(--frost-line);
 }
 .sheet--square .gear-card { width: min(29rem,100%); height: min(44rem,90dvh); }
 .gear-card > header { padding: .9rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
@@ -499,4 +500,297 @@
   .bill--rope { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .bill--rope .linkish { grid-column: 1; }
   .train :is(.lop-small-title, b) { overflow-wrap: anywhere; }
+}
+
+/* ---------- Website Hub Enhancements: Films, Sill, Story, Board, Creator ---------- */
+.films-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.channels-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.channel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #ffffff30;
+  background: #0e1b2be8;
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.channel-pill:hover { background: #1a3049; border-color: var(--spray-cyan); }
+.channel-pill-handle { color: var(--spray-cyan); font-weight: 500; font-size: 0.85rem; }
+.channel-pill .sym { width: 0.95rem; height: 0.95rem; opacity: 0.85; }
+.films-bridge-btn { color: #fff; box-shadow: inset 0 0 0 1.5px #ffffff4d; min-height: 48px; }
+.reel-badge {
+  display: inline-flex;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--hokkaido-night);
+  color: #ffcf82;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.reel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; width: 100%; }
+.reel-ride-btn { min-height: 48px; }
+
+/* Shot-Glass Sill search, progress bar, and shareable passport */
+.sill-top-badges { margin-bottom: 0.55rem; }
+.sill-progress {
+  width: min(24rem, 100%);
+  height: 10px;
+  margin-top: 0.55rem;
+  border-radius: 999px;
+  background: #ffffff26;
+  overflow: hidden;
+  border: 1px solid #ffffff28;
+}
+.sill-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--glacier-bluebird), #ffcf82);
+  transition: width 260ms var(--ease);
+}
+.sill-passport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.7rem;
+}
+.sill-copy-btn { color: #fff; min-height: 44px; box-shadow: inset 0 0 0 1.5px #ffffff4d; }
+.sill-copy-note { font-size: 0.875rem; color: #ffcf82; font-weight: 600; }
+.sill-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  flex: 1;
+}
+.sill-search {
+  min-height: 44px;
+  min-width: 13.5rem;
+  padding: 0 0.85rem;
+  border-radius: var(--r-sign);
+  border: 1.5px solid var(--alpine-slate);
+  background: #fff;
+  color: var(--obsidian-peak);
+  font: inherit;
+  font-size: 0.92rem;
+}
+.sill-empty {
+  padding: 2rem 1.5rem;
+  font-weight: 600;
+  color: var(--glass-frost);
+}
+
+/* Editorial Story Layout */
+.story-milestones {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+  padding-left: var(--gut);
+}
+.story-milestone {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: 12px;
+  background: #0e1b2be8;
+  color: #fff;
+  border: 1px solid #ffffff22;
+}
+.story-milestone strong { font-size: 1.25rem; color: #ffcf82; }
+.story-milestone span { font-size: 0.9rem; color: var(--birch-frost); }
+.story-pullquote {
+  margin: 1.35rem 0 0 var(--gut);
+  padding: 1rem 1.25rem;
+  max-width: 44rem;
+  border-left: 4px solid var(--glacier-bluebird);
+  background: var(--morning-snow);
+  border-radius: 0 10px 10px 0;
+  font-family: var(--display);
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 1.25rem 0 0;
+  padding-left: var(--gut);
+}
+.story-foot .story-actions { padding-left: 0; margin-top: 0; }
+
+/* Board Daily Snow Report Grid & Trail Sign Maker */
+.board-head-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.board-snow-grid {
+  margin-top: 1.1rem;
+  margin-bottom: 1rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 14px;
+  background: #0e1b2be8;
+  border: 1px solid #ffffff26;
+  color: #fff;
+}
+.board-snow-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+.board-snow-head-row h3 { color: #ffcf82; }
+.board-snow-date { font-size: 0.875rem; color: var(--birch-frost); }
+.snow-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.snow-tile {
+  padding: 0.8rem 0.9rem;
+  border-radius: 10px;
+  background: #ffffff12;
+  border: 1px solid #ffffff22;
+}
+.snow-tile dt { font-size: 0.82rem; color: var(--birch-frost); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+.snow-tile dd { margin-top: 0.25rem; font-size: 1.45rem; font-weight: 700; }
+.snow-avalanche { margin-top: 0.85rem; font-size: 0.95rem; line-height: 1.45; }
+.snow-slot { margin-top: 0.3rem; font-size: 0.85rem; color: var(--birch-frost); }
+.board .channels-strip { margin-bottom: 0.5rem; }
+
+.bill--signmaker { grid-column: 1 / -1; background: var(--morning-snow); }
+.tsm-sub { margin-top: 0.3rem; font-size: 0.92rem; color: var(--alpine-slate); }
+.tsm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+.tsm-input {
+  flex: 1 1 14rem;
+  min-height: 48px;
+  padding: 0 0.9rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--alpine-slate);
+  font: inherit;
+  font-size: 1rem;
+  background: #fff;
+  color: var(--obsidian-peak);
+}
+.tsm-levels { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tsm-level-btn {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--frost-line);
+  background: #fff;
+  color: var(--obsidian-peak);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.tsm-level-btn[aria-pressed="true"] {
+  background: var(--hokkaido-night);
+  color: #fff;
+  border-color: var(--hokkaido-night);
+}
+.tsm-preview {
+  margin-top: 0.95rem;
+  padding: 1rem 1.25rem;
+  border-radius: 10px;
+  background: var(--hokkaido-night);
+  color: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 8px 20px rgb(11 16 23 / 0.25);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.tsm-preview-words { display: grid; gap: 0.15rem; }
+.tsm-preview-name { font-size: clamp(1.35rem, 1rem + 1.5vw, 2rem); }
+.tsm-preview-level { font-size: 0.875rem; color: var(--birch-frost); }
+.tsm-preview-brand { margin-left: auto; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #ffcf82; }
+.trail-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.trail-mark--green { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--green-cruiser); border: 2px solid #fff; }
+.trail-mark--blue { width: 2.1rem; height: 2.1rem; background: var(--glacier-bluebird); border: 2px solid #fff; border-radius: 3px; }
+.trail-mark--black { width: 1.85rem; height: 1.85rem; background: #0b1017; border: 2px solid #fff; transform: rotate(45deg); margin-inline: 0.35rem; }
+.trail-mark--double { gap: 0.65rem; padding-inline: 0.35rem; }
+.trail-diamond { width: 1.5rem; height: 1.5rem; background: #0b1017; border: 2px solid #fff; transform: rotate(45deg); }
+
+/* Character Creator Summary Strip & Presets */
+.gear-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 1rem 0.5rem;
+  background: var(--powder-white);
+}
+.gear-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: var(--morning-snow);
+  border: 1px solid var(--frost-line);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--hokkaido-night);
+}
+.gear-summary-pill.is-cape {
+  background: #ffcf82;
+  border-color: #d9a62b;
+}
+.gear-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 1rem 0.6rem;
+  border-bottom: 1px solid var(--frost-line);
+}
+.gear-preset-btn {
+  min-height: 36px;
+  padding: 0 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--frost-line);
+  background: var(--morning-snow);
+  color: var(--hokkaido-night);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.gear-preset-btn:hover { background: var(--birch-frost); border-color: var(--hokkaido-night); }
+.gear-shuffle-btn {
+  background: var(--hokkaido-night);
+  color: #ffcf82;
+  border-color: var(--hokkaido-night);
+}
+.gear-shuffle-btn:hover { background: #1a3049; color: #ffe4b8; }
+
+@media (max-width: 52rem) {
+  .story-milestones { grid-template-columns: 1fr; padding-left: 0; }
+  .story-pullquote, .story-actions { margin-left: 0; padding-left: 0; }
+  .snow-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tsm-preview { flex-wrap: wrap; }
+  .tsm-preview-brand { margin-left: 0; width: 100%; }
+  .sill-search { width: 100%; min-width: 0; }
 }

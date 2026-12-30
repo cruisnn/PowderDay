@@ -1,10 +1,76 @@
 // The outdoor turntable and the optional lodge rack edit the same saved kit.
+// Includes 4 curated outfit presets, a safe Shuffle Look randomizer (always keeps helmet on),
+// and a live Active-Setup Summary Strip while preserving all 4 tabs and helmet double-confirm safety.
 import { h, clock, num } from "../parts/dom.js";
 import { runs } from "../parts/symbols.js";
 import { closeButton, firstHeading } from "../parts/sheet.js";
 
 const button = (label, onclick, cls = "", attrs = {}) =>
   h("button" + cls, { type: "button", onclick, ...attrs }, label);
+
+export const OUTFIT_PRESETS = [
+  {
+    id: "hokkaido_pow",
+    name: "Hokkaido Pow",
+    kit: {
+      ride: "ski", skiType: "powder", skiWidth: "wide", poles: "none", bootStyle: "alpine",
+      jacketStyle: "shell", jacket: "snow", trim: "bluebird", pantsStyle: "bib", pants: "bluebird",
+      scarf: "gaiter", scarfColour: "night", gloveStyle: "mitts", gloves: "night",
+      head: "helmet", helmet: "snow", helmetSticker: "japan", helmetTopper: "none",
+      eyewear: "goggles_cyl", lens: "bluebird", deckGraphic: "birch", deck: "snow", boots: "snow", bindings: "bluebird"
+    }
+  },
+  {
+    id: "parkstyle_pro",
+    name: "Parkstyle Pro",
+    kit: {
+      ride: "board", boardType: "park", boardWidth: "standard", stanceWidth: "wide", bindingAngles: "park12",
+      jacketStyle: "coach", jacket: "torii", trim: "snow", pantsStyle: "baggy", pants: "night",
+      scarf: "none", gloveStyle: "gloves", gloves: "snow",
+      head: "helmet", helmet: "night", helmetSticker: "lop", helmetTopper: "cam",
+      eyewear: "goggles_sph", lens: "larch", deckGraphic: "checker", deck: "torii", boots: "night", bindings: "snow"
+    }
+  },
+  {
+    id: "retro_90s",
+    name: "Retro 90s",
+    kit: {
+      ride: "ski", skiType: "park", skiWidth: "standard", poles: "short_park", bootStyle: "freestyle",
+      jacketStyle: "anorak", jacket: "plum", trim: "larch", pantsStyle: "baggy", pants: "bluebird",
+      scarf: "scarf", scarfColour: "torii", gloveStyle: "trigger", gloves: "bluebird",
+      head: "helmet", helmet: "larch", helmetSticker: "stripes", helmetTopper: "none",
+      eyewear: "goggles_retro", lens: "blossom", deckGraphic: "sunset", deck: "plum", boots: "larch", bindings: "torii"
+    }
+  },
+  {
+    id: "midnight_stealth",
+    name: "Midnight Stealth",
+    kit: {
+      ride: "board", boardType: "powder", boardWidth: "wide", stanceWidth: "medium", bindingAngles: "allmtn",
+      jacketStyle: "puffer", jacket: "night", trim: "bluebird", pantsStyle: "cargo", pants: "night",
+      scarf: "gaiter", scarfColour: "night", gloveStyle: "mitts", gloves: "night",
+      head: "helmet", helmet: "night", helmetSticker: "bear", helmetTopper: "none",
+      eyewear: "goggles_cyl", lens: "night", deckGraphic: "topo", deck: "night", boots: "night", bindings: "night"
+    }
+  }
+];
+
+function summarizeKit(kit, K) {
+  const parts = [];
+  const board = kit.ride === "board";
+  parts.push(board ? "Board" : "Skis");
+  if (board) {
+    parts.push(K.options.boardType[kit.boardType] || kit.boardType);
+    const w = K.widths.find(([id]) => id === kit.boardWidth)?.[1];
+    if (w) parts.push(w);
+  } else {
+    parts.push(K.options.skiType[kit.skiType] || kit.skiType);
+    parts.push(K.options.poles[kit.poles] || kit.poles);
+  }
+  parts.push(K.options.head[kit.head] || "Helmet");
+  if (kit.specialCape === "lop_cape") parts.push("Cape ON");
+  return parts;
+}
 
 // Keep the requested hat out of the saved profile until both decisions are complete.
 function helmetWarning(commit) {
@@ -29,14 +95,81 @@ function helmetWarning(commit) {
   return { dialog, show };
 }
 
+function pickRandom(arr, rng = Math.random) {
+  return arr[Math.floor(rng() * arr.length) % arr.length];
+}
+
+export function shuffleKitSafe(K, rng = Math.random) {
+  const colourIds = K.colours.map((c) => c[0]);
+  const optKeys = (k) => Object.keys(K.options[k]);
+  return {
+    ride: pickRandom(["ski", "board"], rng),
+    stance: pickRandom(["regular", "goofy"], rng),
+    boardType: pickRandom(optKeys("boardType"), rng),
+    boardWidth: pickRandom(K.widths.map((w) => w[0]), rng),
+    stanceWidth: pickRandom(optKeys("stanceWidth"), rng),
+    bindingAngles: pickRandom(optKeys("bindingAngles"), rng),
+    skiType: pickRandom(optKeys("skiType"), rng),
+    skiWidth: pickRandom(K.widths.map((w) => w[0]), rng),
+    poles: pickRandom(optKeys("poles"), rng),
+    bootStyle: pickRandom(optKeys("bootStyle"), rng),
+    deckGraphic: pickRandom(optKeys("deckGraphic"), rng),
+    deck: pickRandom(colourIds, rng),
+    boots: pickRandom(colourIds, rng),
+    bindings: pickRandom(colourIds, rng),
+    jacketStyle: pickRandom(optKeys("jacketStyle"), rng),
+    jacket: pickRandom(colourIds, rng),
+    trim: pickRandom(colourIds, rng),
+    pantsStyle: pickRandom(optKeys("pantsStyle"), rng),
+    pants: pickRandom(colourIds, rng),
+    scarf: pickRandom(optKeys("scarf"), rng),
+    scarfColour: pickRandom(colourIds, rng),
+    gloveStyle: pickRandom(optKeys("gloveStyle"), rng),
+    gloves: pickRandom(colourIds, rng),
+    // Safety invariant: Shuffle Look NEVER removes the helmet.
+    head: "helmet",
+    helmet: pickRandom(colourIds, rng),
+    helmetSticker: pickRandom(optKeys("helmetSticker"), rng),
+    helmetTopper: pickRandom(optKeys("helmetTopper"), rng),
+    eyewear: pickRandom(optKeys("eyewear"), rng),
+    lens: pickRandom(colourIds, rng)
+  };
+}
+
 function wardrobe(ctx, creator) {
   const { game, save, content: { KIT: K } } = ctx;
   const kit = save.data.rider, heading = firstHeading("h2", "lop-small-title", "Create your rider");
   const view = { label: "Create your rider", focus: () => heading.focus() };
+  const summary = h("div.gear-summary", { role: "status", "aria-live": "polite", "aria-label": "Active rider setup" });
   const fields = h("div.gear-fields", { role: "tabpanel", tabindex: "0" });
   const tabs = h("div.gear-tabs", { role: "tablist", "aria-label": "Customise rider" });
   const warning = helmetWarning(value => change("head", value));
   let page = 0;
+
+  function paintSummary() {
+    summary.replaceChildren(...summarizeKit(kit, K).map((label) =>
+      h("span.gear-summary-pill", { class: label === "Cape ON" ? "is-cape" : "" }, label)));
+  }
+
+  function applyKitPatch(patch) {
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "head" && v !== "helmet") continue;
+      save.rider(k, v);
+    }
+    paint();
+  }
+
+  const presetRow = h("div.gear-presets", { role: "group", "aria-label": "Outfit presets" },
+    OUTFIT_PRESETS.map((preset) =>
+      button(preset.name, () => {
+        applyKitPatch(preset.kit);
+        ctx.say?.("Applied " + preset.name + " preset.");
+      }, ".gear-preset-btn")),
+    button("Shuffle Look", () => {
+      applyKitPatch(shuffleKitSafe(K));
+      ctx.say?.("Shuffled rider look. Helmet stays on.");
+    }, ".gear-preset-btn.gear-shuffle-btn"));
+
   function change(key, value) {
     save.rider(key, value);
     const scroll = fields.scrollTop;
@@ -57,6 +190,7 @@ function wardrobe(ctx, creator) {
       }))));
   }
   function paint() {
+    paintSummary();
     const board = kit.ride === "board", helmet = kit.head === "helmet";
     if (page === 0) fields.replaceChildren(
       row("ride", "Ride", K.rides),
@@ -90,8 +224,8 @@ function wardrobe(ctx, creator) {
           change("specialCape", on ? "none" : "lop_cape");
           if (creator && !on) game.act("preview", { back: true, focus: "full" });
         }, ".lop-btn", { "data-part": "specialCape", "aria-pressed": on })),
-        h("section.winter", null, h("h3",null,"Your winter"),
-          h("dl",null,stats.map(([key,value]) => h("div",null,h("dt",null,key),h("dd.lop-num",null,value))))));
+        h("section.winter", null, h("h3", null, "Your winter"),
+          h("dl", null, stats.map(([key, value]) => h("div", null, h("dt", null, key), h("dd.lop-num", null, value))))));
     }
   }
   const labels = ["Ride & Gear", "Outfit", "Head & Eyewear", "Specials"];
@@ -115,9 +249,14 @@ function wardrobe(ctx, creator) {
   select(0);
   view.el = h("section.gear-card", null,
     h("header", null, heading, creator ? button("Base plaza", () => game.act("plaza"), ".gear-link") : closeButton(() => view.close())),
-    tabs, fields, h("footer", null, creator
+    summary,
+    presetRow,
+    tabs,
+    fields,
+    h("footer", null, creator
       ? button("Ride the Mountain", () => game.act("ride"), ".lop-btn")
-      : button("Done", () => view.close(), ".lop-btn")), warning.dialog);
+      : button("Done", () => view.close(), ".lop-btn")),
+    warning.dialog);
   view.destroy = () => { if (warning.dialog.open) warning.dialog.close(); };
   return view;
 }
@@ -135,12 +274,14 @@ export function creatorView(ctx) {
     }
   });
   const controls = h("div.rider-controls", { role: "group", "aria-label": "Drag to rotate or use the arrows" },
-    button("↶", () => preview({ angle: -Math.PI/4 }), "", { "aria-label": "Turn left" }),
-    ...[["full","Full"], ["head","Head"], ["gear","Feet"]].map(([focus,label]) => button(label, () => preview({ focus }))),
-    button("↷", () => preview({ angle: Math.PI/4 }), "", { "aria-label": "Turn right" }));
-  const observer = new ResizeObserver(() => preview({ rect: stage.getBoundingClientRect() }));
-  observer.observe(stage);
-  return { el: h("section.creator", null, h("div.rider-preview", null, stage, controls), card.el),
+    button("↶", () => preview({ angle: -Math.PI / 4 }), "", { "aria-label": "Turn left" }),
+    ...[["full", "Full"], ["head", "Head"], ["gear", "Feet"]].map(([focus, label]) => button(label, () => preview({ focus }))),
+    button("↷", () => preview({ angle: Math.PI / 4 }), "", { "aria-label": "Turn right" }));
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => preview({ rect: stage.getBoundingClientRect() })) : null;
+  observer?.observe(stage);
+  return {
+    el: h("section.creator", null, h("div.rider-preview", null, stage, controls), card.el),
     focus: card.focus, hello: "Drag the rider to turn. Use Head or Feet for a closer look.",
-    destroy() { observer.disconnect(); card.destroy(); } };
+    destroy() { observer?.disconnect(); card.destroy(); }
+  };
 }

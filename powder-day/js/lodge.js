@@ -13,12 +13,12 @@ const locals = [
   ["Mina", -2.4, 2.5, "blossom", "plum"],
   ["Haru", 2.6, .4, "moss", "larch"]
 ];
-const stop = (id, label, x, z, radius = 1.9) => ({ id, label, x, z, radius });
+const stop = (id, label, x, z, radius = 2.6) => ({ id, label, x, z, radius });
 const inside = [
-  stop("board", "Inspect Notice Board", -4.12, -.3),
-  stop("sill", "Inspect Shot Glasses", 3.88, -.2),
-  stop("door", "Exit to Village Square", -1.6, 4.7),
-  ...locals.map(([name, x, z], i) => stop("npc" + i, "Talk to " + name, x, z))
+  stop("board", "Inspect Notice Board", -4.12, -.3, 2.8),
+  stop("sill", "Inspect Shot Glasses", 3.88, -.2, 2.8),
+  stop("door", "Exit to Village Square", -1.6, 4.7, 2.7),
+  ...locals.map(([name, x, z], i) => stop("npc" + i, "Talk to " + name, x, z, 2.6))
 ];
 const localPoint = p => from({ x: 0, z: 0, yaw: -PATIO.yaw }, p.x - PATIO.x, p.z - PATIO.z);
 const station = localPoint(LIFT.bottom), entrance = localPoint(from(LODGE, -2.4, 5.6));
@@ -31,10 +31,10 @@ const benches = [35,-65,-144].map(deg => {
   return inward(3.1 * Math.sin(a), 3.1 * Math.cos(a));
 });
 const outside = [
-  stop("rack", "Ski & Snowboard Rack", rack.x, rack.z, 2.45),
-  stop("board", "Inspect Notice Board", notice.x, notice.z, 2.5),
-  stop("door", "Enter Lodge", entrance.x, entrance.z, 2.4),
-  stop("lift", "Catch Chairlift", station.x + 7.2, station.z + 5.65, 4.2)
+  stop("rack", "Ski & Snowboard Rack", rack.x, rack.z, 3.0),
+  stop("board", "Inspect Notice Board", notice.x, notice.z, 3.0),
+  stop("door", "Enter Lodge", entrance.x, entrance.z, 2.9),
+  stop("lift", "Catch Chairlift", station.x + 7.2, station.z + 5.65, 4.4)
 ];
 const relative = (obj, p) => from({ x: 0, z: 0, yaw: -obj.yaw }, p.x - obj.x, p.z - obj.z);
 const lodgeBase = { ...localPoint(LODGE), yaw: LODGE.yaw };
@@ -51,33 +51,52 @@ const solids = [
   [localPoint(from(LODGE,-6.8,5.9)), 0, .95],
   [localPoint(from(LODGE,1.8,6.1)), 0, .95]
 ];
-function constrain(p, indoor) {
+// Slide smoothly along the tangent of any circle/capsule or wall boundary so corners never snag.
+function slideCircle(p, cx, cz, r, vx = 0, vz = 0) {
+  const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
+  if (d >= r) return false;
+  const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
+  p.x = cx + nx * r;
+  p.z = cz + nz * r;
+  const vn = vx * nx + vz * nz;
+  if (vn < 0) {
+    // Keep tangential momentum along the surface without losing smooth glide.
+    p.x += (vx - vn * nx) * 0.012;
+    p.z += (vz - vn * nz) * 0.012;
+  }
+  return true;
+}
+
+export function constrain(p, indoor, vel) {
+  const vx = vel?.x || 0, vz = vel?.z || 0;
   if (indoor) {
-    p.x = clamp(p.x, -3.45, 3.35);
-    p.z = clamp(p.z, -3.95, 3.95);
-    for (const [x,z,r] of roomObstacles) {
-      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx,dz);
-      if (d < r && d > 0) { p.x = x + dx * r / d; p.z = z + dz * r / d; }
+    for (let iter = 0; iter < 2; iter++) {
+      p.x = clamp(p.x, -3.45, 3.35);
+      p.z = clamp(p.z, -3.95, 3.95);
+      for (const [x, z, r] of roomObstacles) {
+        slideCircle(p, x, z, r, vx, vz);
+      }
     }
     return;
   }
-  const radius = Math.hypot(p.x,p.z);
-  if (radius > 17) { p.x *= 17 / radius; p.z *= 17 / radius; }
-  for (const [obj, half, r] of solids) {
-    if (Math.hypot(p.x-obj.x,p.z-obj.z) >= half+r) continue;
-    const c = half ? from(obj, clamp(relative(obj,p).x,-half,half), 0) : obj;
-    const dx = p.x-c.x, dz = p.z-c.z, d = Math.hypot(dx,dz);
-    if (d < r) { p.x = c.x + (d ? dx/d : 1)*r; p.z = c.z + (d ? dz/d : 0)*r; }
-  }
-  const q = relative(lodgeBase,p);
-  if (Math.abs(q.x) < 7.95 && q.z < 5.45) {
-    if (7.95 - Math.abs(q.x) < 5.45 - q.z) q.x = Math.sign(q.x)*7.95;
-    else q.z = 5.45;
-    Object.assign(p, from(lodgeBase,q.x,q.z));
-  }
-  if (p.x < station.x + 7.3 && p.z < station.z + 3.5) {
-    if (p.x-station.x > p.z-station.z + 3.8) p.x = station.x + 7.3;
-    else p.z = station.z + 3.5;
+  for (let iter = 0; iter < 2; iter++) {
+    const radius = Math.hypot(p.x, p.z);
+    if (radius > 17) { p.x *= 17 / radius; p.z *= 17 / radius; }
+    for (const [obj, half, r] of solids) {
+      if (Math.hypot(p.x - obj.x, p.z - obj.z) >= half + r) continue;
+      const c = half ? from(obj, clamp(relative(obj, p).x, -half, half), 0) : obj;
+      slideCircle(p, c.x, c.z, r, vx, vz);
+    }
+    const q = relative(lodgeBase, p);
+    if (Math.abs(q.x) < 7.95 && q.z < 5.45) {
+      if (7.95 - Math.abs(q.x) < 5.45 - q.z) q.x = (q.x < 0 ? -1 : 1) * 7.95;
+      else q.z = 5.45;
+      Object.assign(p, from(lodgeBase, q.x, q.z));
+    }
+    if (p.x < station.x + 7.3 && p.z < station.z + 3.5) {
+      if (p.x - station.x > p.z - station.z + 3.8) p.x = station.x + 7.3;
+      else p.z = station.z + 3.5;
+    }
   }
 }
 
@@ -471,9 +490,22 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
     vx += (wantX - vx) * chase;
     vz += (wantZ - vz) * chase;
     if (Math.hypot(vx, vz) < .02 && length <= .02) vx = vz = 0;
+    const px = w.x, pz = w.z;
     w.x += vx * dt; w.z += vz * dt;
-    if (!mountain) constrain(w, indoor);
-    else {
+    if (!mountain) {
+      constrain(w, indoor, { x: vx, z: vz });
+      // Remove only the blocked normal component of velocity so diagonal wall slides stay buttery smooth.
+      const movedX = w.x - px, movedZ = w.z - pz;
+      const wantStep = Math.hypot(vx * dt, vz * dt);
+      if (wantStep > 1e-4 && Math.hypot(movedX, movedZ) < wantStep * 0.92) {
+        const rx = (w.x - (px + vx * dt)), rz = (w.z - (pz + vz * dt));
+        const rLen = Math.hypot(rx, rz);
+        if (rLen > 1e-5) {
+          const nx = rx / rLen, nz = rz / rLen, vn = vx * nx + vz * nz;
+          if (vn < 0) { vx -= vn * nx; vz -= vn * nz; }
+        }
+      }
+    } else {
       w.z = Math.max(48, Math.min(1488, w.z));
       w.x = Math.max(-260, Math.min(260, w.x));
     }

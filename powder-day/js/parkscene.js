@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line, pair } from "./assets.js";
-import { PARK, CORRAL, DROP, JIBS, JUMPS, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
+import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, WAVES, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
 import { rightEdge, bankRoom } from "./course.js";
 import { TOKENS } from "../../shared/content.js";
 
@@ -115,7 +115,7 @@ export function course(ctx) {
   const group = new THREE.Group(); group.name = "course"; group.position.copy(O); ctx.scene.add(group);
   const lamps = ctx.lamps || (ctx.lamps = []);
   const show = { run: -1, total: 0, name: "", pts: 0 };
-  let screen = null, seen = "", glow = null;
+  let screen = null, seen = "", glow = null, amber = null, fabric = null;
   const put = (mesh, x, y, z, yaw) => { mesh.position.set(x - O.x, y - O.y, z - O.z); mesh.rotation.y = yaw; mesh.castShadow = true; group.add(mesh); return mesh; };
   const twin = (face) => new THREE.Mesh(face.geometry, face.material);      // the same face again, for its other side
 
@@ -130,15 +130,28 @@ export function course(ctx) {
       const K = [0];
       for (let i = 1; i < n; i++) if (Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
       K.push(n);
-      if (j.kind === "box") {
+      if (j.stairs) {
+        // Horizontal treads with exposed downhill risers. Shear the sides
+        // along the rail so both stair flights fit their angled hubbas.
+        const dz = j.len / j.stairs, w = 3.35;
+        for (let k = 0; k < j.stairs; k++) {
+          const z = j.z + k * dz, x = lineX(j, z), x1 = lineX(j, z + dz);
+          const y = G(x, z) + 0.12, bottom = G(x1, z + dz) - 0.2;
+          const left = [x1 - w, y, z + dz], right = [x1 + w, y, z + dz];
+          M.quad("paint", [x - w, y, z], left, right, [x + w, y, z], k % 2 ? C.frost : C.snow);
+          M.quad("paint", [x1 - w, bottom, z + dz], [x1 + w, bottom, z + dz], right, left, C.slate);
+          M.bar("steel", left, right, 0.047, 0.045, C.alu);
+        }
+      }
+      if (j.kind === "hubba") {
         const w = j.hw;
         for (let i = 0; i < n; i++) {
           const a = P[i], b = P[i + 1];
-          M.quad("paint", [a[0] + w, a[1], a[2]], [a[0] - w, a[1], a[2]], [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], C.blue);       // the sheet you slide on
+          M.quad("paint", [a[0] + w, a[1], a[2]], [a[0] - w, a[1], a[2]], [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], C.frost);       // the sheet you slide on
           for (const sg of [-1, 1]) {
             const L = sg > 0 ? b : a, R = sg > 0 ? a : b, xl = L[0] + sg * w, xr = R[0] + sg * w;
             M.quad("paint", [xl, L[1] - 0.08, L[2]], [xr, R[1] - 0.08, R[2]], [xr, R[1], R[2]], [xl, L[1], L[2]], C.snow);
-            M.quad("paint", [xl, L[3] - 0.3, L[2]], [xr, R[3] - 0.3, R[2]], [xr, R[1] - 0.08, R[2]], [xl, L[1] - 0.08, L[2]], C.night);
+            M.quad("paint", [xl, L[3] - 0.3, L[2]], [xr, R[3] - 0.3, R[2]], [xr, R[1] - 0.08, R[2]], [xl, L[1] - 0.08, L[2]], "#8c979f");
           }
         }
         const a = P[0], b = P[n];
@@ -168,16 +181,33 @@ export function course(ctx) {
       }
     }
 
+    // Snow rises onto the wall. Lean the timber back from the coping
+    // and follow the same curve as the rideable transition below it.
+    const wall = WAVES.find((v) => v.kind === "wallride");
+    const boardEdge = (z, h) => {
+      const x = wall.mid(z);
+      return [x - 0.4 * h, G(x, z) + h, z];
+    };
+    for (let i = -24; i < 24; i++) {
+      const z = wall.z + i * 0.5;
+      const a = boardEdge(z, -0.25), b = boardEdge(z + 0.495, -0.25);
+      const c = boardEdge(z + 0.495, 1.42), d = boardEdge(z, 1.42);
+      M.quad("paint", b, a, d, c, i % 2 ? "#996040" : "#b87f54");
+      M.quad("paint", a, b, c, d, C.night);
+      M.tube("steel", d, c, 0.086, C.steel, 8);
+      if (i % 4 === 0) M.bar("steel", a, d, 0.09, 0.09, C.slate);
+    }
+
     // ---------- the dye: blue lines on every lip, knuckle and landing, so the snow can be read in flat light ----------
-    const stripe = (pts, wide) => {
+    const stripe = (pts, wide, tint = C.blue) => {
       const E = pts.map(([x, z], i) => {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const px = (b[1] - a[1]) / l * wide / 2, pz = -(b[0] - a[0]) / l * wide / 2;
         return [[x + px, G(x + px, z + pz) + 0.045, z + pz], [x - px, G(x - px, z - pz) + 0.045, z - pz]];
       });
-      for (let i = 0; i < E.length - 1; i++) M.quad("dye", E[i][0], E[i][1], E[i + 1][1], E[i + 1][0], C.blue);
+      for (let i = 0; i < E.length - 1; i++) M.quad("dye", E[i][0], E[i][1], E[i + 1][1], E[i + 1][0], tint);
     };
-    const across = (half, z, wide = 0.16) => { const x = parkX(z), n = Math.max(1, Math.round(half * 4)), pts = []; for (let i = 0; i <= n; i++) pts.push([lerp(x - half, x + half, i / n), z]); stripe(pts, wide); };
+    const across = (half, z, wide = 0.16, mid = parkX) => { const x = mid(z), n = Math.max(1, Math.round(half * 4)), pts = []; for (let i = 0; i <= n; i++) pts.push([lerp(x - half, x + half, i / n), z]); stripe(pts, wide); };
     const along = (xAt, z0, z1, wide = 0.12, dash = 0) => {
       const n = Math.max(1, Math.round((z1 - z0) / 0.5));
       let pts = [];
@@ -188,13 +218,32 @@ export function course(ctx) {
       if (pts.length > 1) stripe(pts, wide);
     };
     across(DROP.half - 1, DROP.edge - 0.35);
-    for (const J of JUMPS) {
-      across(J.halfAt(J.lip - 0.3) - 0.25, J.lip - 0.3, 0.2);
-      across(J.halfAt(J.knuckleZ) - 0.4, J.knuckleZ, 0.2);
+    for (const J of [...JUMPS, SPINE]) {
+      across(J.halfAt(J.lip - 0.3) - 0.25, J.lip - 0.3, 0.2, J.mid);
+      across(J.halfAt(J.knuckleZ) - 0.4, J.knuckleZ, 0.2, J.mid);
       for (const s of [-1, 1]) {
-        along((z) => parkX(z) + s * (J.halfAt(z) - 0.25), J.kick, J.lip - 0.4);
-        along((z) => parkX(z) + s * (J.halfAt(z) - 0.6), J.land0, J.land1, 0.14, 1.5);
+        along((z) => J.mid(z) + s * (J.halfAt(z) - 0.25), J.kick, J.lip - 0.4);
+        along((z) => J.mid(z) + s * (J.halfAt(z) - 0.6), J.land0, J.land1, 0.14, 1.5);
       }
+    }
+    along(SPINE.mid, SPINE.kick, SPINE.land0, 0.24);
+    for (const v of WAVES) {
+      if (v.kind === "wallride") {
+        along(v.mid, v.z - 12, v.z + 12, 0.2);
+        continue;
+      }
+      for (const dz of [0, v.long * 0.55]) {
+        const path = [];
+        for (let i = -18; i <= 18; i++) {
+          const dx = v.wide * i / 32, z = v.z + v.skew * dx + dz;
+          path.push([v.mid(z) + dx, z]);
+        }
+        stripe(path, dz ? 0.14 : 0.23, dz ? C.cyan : C.blue);
+      }
+    }
+    for (const j of JIBS) across(1, j.z - j.gap - 0.3, 0.13, j.mid);
+    for (const dir of [-1, 1]) {
+      along((z) => parkX(z) + dir * (1.5 + 0.24 * (z - 128)), 128, 162, 0.19, 2);
     }
     across(CORRAL, PARK.finish, 0.4);
     along((z) => (apart(z) > 0 ? null : moundX(z)), PARK.top + 8, PARK.end - 4, 0.1, 3);          // the crest of the ridge, dashed: here you may cross
@@ -228,6 +277,10 @@ export function course(ctx) {
     const gantry = (S, draw, res) => {
       const size = 0.6, xl = S.x - S.half, xr = S.x + S.half, top = Math.max(G(xl, S.z), G(xr, S.z), G(S.x, S.z)) + S.high;
       for (const x of [xl, xr]) {
+        const foot = G(x, S.z);
+        M.slab("paint", x, foot + 0.98, S.z, 0.94, 1.95, 0.94, 0, C.night);
+        M.slab("paint", x, foot + 1.58, S.z, 0.96, 0.57, 0.96, 0, "#ce343b");
+        M.tube("amber", [x, top, S.z], [x, top + 0.33, S.z], 0.14, C.snow, 8, false);
         M.truss([x, G(x, S.z) - 0.3, S.z], [x, top, S.z], size, C.alu);
         M.slab("paint", x, G(x, S.z) + 0.2, S.z, 1.0, 0.5, 1.0, 0, C.night);      // the ballast it stands in
       }
@@ -270,6 +323,9 @@ export function course(ctx) {
       for (const sx of [-1, 1]) S(sx * 2.21, deck + 1.52, -0.3, 0.06, 0.95, 1.7, C.glass, "steel");
       S(0, deck + 2.58, -0.2, 5.3, 0.1, 4.0, C.frost);                     // the roof, and the snow that has settled on it
       S(0, deck + 2.74, -0.2, 5.1, 0.22, 3.8, C.snow);
+      for (const sx of [-2.2, 2.2]) {
+        M.tube("amber", P(sx, deck + 2.84, 1.37), P(sx, deck + 3.27, 1.37), 0.15, C.snow, 8, false);
+      }
       // a rail round the front of the deck
       for (const lx of [-2.45, -1.2, 0, 1.2, 2.45]) M.tube("steel", P(lx, deck + 0.1, 2.05), P(lx, deck + 1.1, 2.05), 0.022, C.alu, 5, false);
       for (const y of [deck + 0.6, deck + 1.1]) {
@@ -294,6 +350,7 @@ export function course(ctx) {
         M.tube("steel", [x, bottom + h - 0.3, S.z + 0.8], [x, G(x, S.z + 4) - 0.2, S.z + 4], 0.04, C.alu, 6);      // a prop behind, against the wind
       }
       M.slab("paint", S.x, bottom + h / 2, S.z, w + 0.5, h + 0.5, 0.36, 0, C.ink);
+      for (const y of [bottom - 0.12, bottom + h + 0.12]) M.slab("amber", S.x, y, S.z - 0.2, w, 0.07, 0.05, 0, C.snow);
       screen = board(w, h, (g, W, H) => {
         const fade = g.createLinearGradient(0, 0, 0, H);
         fade.addColorStop(0, C.night); fade.addColorStop(1, C.ink);
@@ -340,6 +397,42 @@ export function course(ctx) {
       put(face, S.x + s * 0.03, g0 + 1.85, S.z + c * 0.03, yaw);
     }
 
+    // All three bilingual plaques share an atlas in the same draw call.
+    const labels = [
+      [168, "Street stairs", "\u30b9\u30c6\u30a2"],
+      [435, "Giant spine", "\u30b9\u30d1\u30a4\u30f3"],
+      [650, "A-frame", "A\u30d5\u30ec\u30fc\u30e0"]
+    ];
+    const atlas = board(4, 3, (g, W, H) => {
+      g.fillStyle = C.night; g.fillRect(0, 0, W, H);
+      labels.forEach(([, en, ja], i) => {
+        g.fillStyle = C.cyan; g.fillRect(0, i * 100, 7, 100);
+        pair(g, en, ja, W / 2, i * 100 + 60, 42, { color: C.snow, small: C.cyan, align: "center" });
+      });
+    });
+    labels.forEach(([z], i) => {
+      const x = parkX(z) - 26, y = G(x, z) + 2.45;
+      for (const side of [-1, 1]) M.bar("steel", [x + side, y - 3, z], [x + side, y, z], 0.075, 0.075, C.alu);
+      M.quad("plaques", [x + 2, y, z], [x - 2, y, z], [x - 2, y + 1, z], [x + 2, y + 1, z], C.snow, 0, 1, 1 - (i + 1) / 3, 1 - i / 3);
+    });
+    // A parked fan gun beyond the fence, with a twin skid and swivel fork.
+    {
+      const z = PARK.finish - 20, x = edge(z) - 7, y = G(x, z);
+      for (const s of [-1, 1]) {
+        M.bar("steel", [x + s, G(x + s, z - 1) + 0.1, z - 1], [x + s, G(x + s, z + 1) + 0.1, z + 1], 0.22, 0.22, C.slate);
+        M.bar("paint", [x + s, y, z], [x + s * 0.8, y + 2.85, z], 0.21, 0.21, C.blue);
+      }
+      M.slab("paint", x, y + 0.33, z, 2.2, 0.55, 1.05, 0, C.night);
+      M.tube("paint", [x, y + 2.41, z + 0.98], [x, y + 3.19, z - 0.98], 0.82, C.blue, 12, false);
+      M.tube("steel", [x, y + 3.19, z - 0.98], [x, y + 3.27, z - 1.18], 0.87, C.slate, 12, false);
+    }
+    for (const dir of [-1, 1]) for (const dz of [6, 14, 22]) {
+      const z = PARK.finish + dz, x = parkX(z) + dir * (CORRAL + 3), y = G(x, z);
+      M.tube("paint", [x, y - 0.25, z], [x, y + 2.85, z], 0.065, C.night);
+      M.tube("amber", [x, y + 2.82, z], [x, y + 3.32, z], 0.17, C.snow, 8, false);
+      M.slab("paint", x, y + 3.4, z, 0.48, 0.16, 0.48, 0, C.night);
+    }
+
     // ---------- feather flags behind the nets, and the masts that light the course after dark ----------
     const feather = board(1.4, 3.4, (g, W, H) => {
       [[C.blue, BRAND], [C.night, GAME]].forEach(([ground, words], k) => {
@@ -351,8 +444,8 @@ export function course(ctx) {
     });
     const s = -1;             // the far side of the course, which is the rider's right
     let flags = 0;
-    const flag = (z) => {
-      const x = edge(z) + s * 1.3, g0 = G(x, z), k = flags++ % 2, rows = 12, wide = 0.7;
+    const flag = (z, x = edge(z) + s * 1.3) => {
+      const g0 = G(x, z), k = flags++ % 2, rows = 12, wide = 0.7;
       M.tube("steel", [x, g0 - 0.25, z], [x, g0 + 4.1, z], 0.02, C.alu, 5, false);
       // the cloth is square at the foot and curves in to the tip of the pole
       const at = (i) => { const t = i / rows, w = wide * (t < 0.7 ? lerp(0.86, 1, t / 0.7) : Math.cos((t - 0.7) / 0.3 * 1.5708)); return [g0 + 0.7 + 3.4 * t, w, t]; };
@@ -374,7 +467,10 @@ export function course(ctx) {
     };
     const flagGeo = [];
     const flagZ = [PARK.top + 3, PARK.top + 12, ...SECTIONS.filter((S) => S.kind === "rails").flatMap((S) => [S.gate - 3, S.gate + 9]), ...JUMPS.flatMap((J) => [J.kick, J.lip, J.knuckleZ - 4, J.land1 - 4]), PARK.finish - 4, PARK.finish + 5, PARK.finish + 22, PARK.finish + 34];
-    flagZ.forEach(flag);
+    flagZ.forEach((z) => flag(z));
+    for (const z of [PARK.top + 8, SPINE.kick, SPINE.lip, SPINE.land0, JUMPS[2].kick, JUMPS[2].lip, PARK.finish + 9]) {
+      for (const side of [-1, 1]) flag(z, parkX(z) + side * (z > PARK.finish ? CORRAL + 2 : 27));
+    }
     const mastZ = [...SECTIONS.filter((S) => S.kind === "rails").map((S) => S.gate + 4), ...JUMPS.map((J) => J.lip - 5), PARK.finish + 28];
     mastZ.forEach((z) => {
       const x = edge(z) + s * 1.1, g0 = G(x, z), top = Math.max(g0 + 8.2, G(parkX(z), z) + 7);      // well above the deck it lights
@@ -404,7 +500,10 @@ export function course(ctx) {
     }, { res: ctx.lite ? 1024 : 2048 });
     strip.material.map.wrapS = THREE.RepeatWrapping; strip.material.map.needsUpdate = true;
     glow = std({ color: 0x0b1017, emissive: 0xeaf4ff, emissiveIntensity: 0.2, side: THREE.DoubleSide }, "glow");
+    amber = std({ color: 0xffb14d, emissive: 0xff861e, emissiveIntensity: 0.6 }, "amber");
     const made = [
+      M.mesh("amber", amber, false),
+      M.mesh("plaques", atlas.material),
       M.mesh("paint", std({ vertexColors: true, roughness: 0.62, metalness: 0.05 }, "paint")),
       M.mesh("steel", std({ vertexColors: true, roughness: 0.3, metalness: 0.85 }, "steel")),
       M.mesh("cloth", strip.material),
@@ -412,7 +511,9 @@ export function course(ctx) {
       M.mesh("glow", glow, false),
       M.mesh("net", std({ map: netTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }, "net"), false)
     ];
-    if (flagGeo.length) { const f = new THREE.Mesh(mergeGeometries(flagGeo, false), feather.material); f.castShadow = true; f.receiveShadow = true; f.name = "course flags"; made.push(f); }
+    if (flagGeo.length) { const f = new THREE.Mesh(mergeGeometries(flagGeo, false), feather.material); f.castShadow = true; f.receiveShadow = true; f.name = "course flags"; made.push(f);
+      const p = f.geometry.attributes.position;
+      fabric = { p, base: p.array.slice() }; }
     for (const m of made) if (m) group.add(m);
     part.stats = { steel: JIBS.length, flags, lamps: mastZ.length + 4 };
   }
@@ -425,6 +526,16 @@ export function course(ctx) {
       const lamp = clamp(E.lamp || 0, 0, 1), sc = S.score || show, key = sc.run + "|" + sc.total + "|" + sc.name + "|" + sc.pts;
       if (key !== seen) { seen = key; Object.assign(show, sc); screen.userData.paint(); }
       screen.material.emissiveIntensity = screen.material.userData.lit * lerp(0.55, 1, lamp);
+      amber.emissiveIntensity = lerp(0.45, 3.4, lamp);
+      if (fabric) {
+        const { p, base } = fabric, time = E.time || 0;
+        // Free edges only. The two faces use identical positions.
+        for (let i = 0; i < p.count; i += 4) for (let j = i + 1; j <= i + 2; j++) {
+          const z = base[j * 3 + 2], w = Math.abs(p.getX(j) - p.getX(i));
+          p.setZ(j, z + 0.19 * w * Math.sin(time * 4.2 + z + p.getY(j) * 3));
+        }
+        p.needsUpdate = true;
+      }
       glow.emissiveIntensity = lerp(0.2, 8, lamp);
     }
   };

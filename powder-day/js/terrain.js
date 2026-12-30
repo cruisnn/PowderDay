@@ -33,9 +33,15 @@ const FINE = [-160, 232];
 function drift(x, z) {
   if (z > PATIO.z - 26 && Math.hypot(x - PATIO.x, z - PATIO.z) < 26) return 0;
   const v = smooth(1330, 1440, z), wide = Math.max(smooth(-FINE[0], 230, -x), smooth(FINE[1], 300, x), smooth(-70, -130, z));   // out where the mesh is coarse, lumps finer than it can carry turn into streaks
-  return ((fbm(x / 9 + 11.3, z / 14 - 4.1, 3) - 0.47) * 0.55 * (1 - 0.8 * wide) + (fbm(x / 2.6 - 7.7, z / 3.1 + 2.9, 2) - 0.46) * 0.09 * (1 - wide)) * (1 - 0.7 * v);
+  // Shallow, wind-combed ridges out on the high shoulder.
+  let ripple = 0;
+  if (z < 450 && z > -70) {
+    const wind = smooth(0, 16, clearance(x, z)) * smooth(-70, 10, z) * (1 - smooth(345, 450, z));
+    if (wind) ripple = wind * 0.055 * Math.sin(x * 0.55 + z * 0.83 + 4 * fbm(x / 33, z / 18, 2));
+  }
+  return ripple + ((fbm(x / 9 + 11.3, z / 14 - 4.1, 3) - 0.47) * 0.55 * (1 - 0.8 * wide) + (fbm(x / 2.6 - 7.7, z / 3.1 + 2.9, 2) - 0.46) * 0.09 * (1 - wide)) * (1 - 0.7 * v);
 }
-// What you feel through your knees. Long, low rollers down the groomed run, chop where the snow has been skied out, and soft mounds
+// What you feel through your knees. Chop where the snow has been skied out, and soft mounds
 // off the piste. None is steep enough to throw you at an easy pace. The slopestyle course is raked flat between its features.
 export function bumps(x, z) {
   if (z < 84 || z > 1330) return 0;
@@ -45,7 +51,6 @@ export function bumps(x, z) {
   if (calm >= 1) return 0;
   const off = smooth(-2, 4, c), skied = off < 1 ? skiedOut(x, z, c) : 0;
   let h = 0;
-  if (off < 1) h += (fbm(x / 34 + 2.2, z / 17 + 5.9, 2) - 0.47) * 0.5 * (1 - off);
   if (skied > 0) h += (fbm(x / 4.2 - 3.3, z / 5.4 + 7.1, 2) - 0.46) * 0.12 * skied;
   if (off > 0) h += (fbm(x / 7.5 + 6.6, z / 9.5 - 2.7, 2) - 0.46) * 0.32 * off;
   return h * (1 - calm) * smooth(84, 130, z) * (1 - smooth(1290, 1330, z)) * (1 - smooth(24, 34, c));
