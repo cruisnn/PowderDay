@@ -10,31 +10,19 @@ import { boardPanel } from "../ui/views/board.js";
 import { trainingPanel } from "../ui/views/training.js";
 import { sillPanel } from "../ui/views/sill.js";
 import { mountCommunityForum } from "./community.js";
-import { mountSocialShowcase } from "./social-showcase.js";
 
+// Nothing is for sale, so this stays one plain card.
 function merchPanel(ctx) {
   const merch = ctx.content.MERCH, view = { label: "Merch" };
-  const iconSrc = ctx.asset("brand/wordmark.svg");
   view.el = h("div.merch", null,
     h("header.panel-top", null,
-      firstHeading("h2", "lop-title", "Community Merch"),
+      firstHeading("h2", "lop-title", "Merch"),
       closeButton(() => view.close())),
-    h("p.merch-lead", null, merch.lead),
-    h("section.merch-ethos", null,
-      h("div.merch-preview", null,
-        h("div.merch-tee-card", null,
-          h("span.merch-tee-tag", null, "Flagship Community Tee · Preview"),
-          h("img", { src: iconSrc, alt: "Love of Powder original black mark on white tee preview", width: 1988, height: 361 }),
-          h("p.merch-tee-sub", null, "Original black peaks mark on clean snow white. Built to rep on the hill."))),
-      h("div.merch-ethos-copy", null,
-        h("h3", null, "Built for the Crew, Never a Cash Grab"),
-        h("p", null, merch.ethos || merch.lead),
-        h("div.merch-ethos-actions", null,
-          h("button.lop-btn", { type: "button", onclick: () => { view.close?.(true, "switch"); ctx.open("community"); } }, "Join Town Square"),
-          h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => { view.close?.(true, "switch"); ctx.open("shelf"); } }, "Open Trophies")))),
-    h("ul.merch-list", { role: "list" }, merch.tees.map(([name, note]) =>
-      h("li", null, h("strong", null, name), h("span", null, note)))),
-    h("p.merch-note", null, merch.note));
+    h("section.merch-card", null,
+      h("img", { src: ctx.asset("brand/wordmark.svg"), alt: "Love of Powder", width: 1988, height: 361 }),
+      h("h3", null, merch.title),
+      h("p", null, merch.lead)),
+    h("p.merch-note", null, merch.teesLabel + " ", merch.tees.map(([name], i) => [i ? ", " : "", h("b", null, name)]), "."));
   return view;
 }
 
@@ -58,36 +46,6 @@ function communityPanel(ctx) {
   return view;
 }
 
-function rootsPanel(ctx) {
-  const view = { label: "Viral Roots & Community" };
-  const host = h("div.roots-panel-host");
-  const showcase = mountSocialShowcase(host, {
-    content: ctx.content,
-    onOpenFilm: idx => {
-      const film = ctx.content.FILMS[Number(idx)] || ctx.content.FILMS[0];
-      view.close?.(true, "switch");
-      ctx.open("lodge", { filmId: film?.id });
-    },
-    onOpenPanel: name => {
-      view.close?.(true, "switch");
-      ctx.open(name);
-    },
-    onScrollTo: target => {
-      if (target === "#community") {
-        view.close?.(true, "switch");
-        ctx.open("community");
-      }
-    }
-  });
-  view.el = h("div.roots-sheet", null,
-    h("header.panel-top.roots-sheet-top", null,
-      firstHeading("h2", "lop-title", "Viral Roots & Community"),
-      closeButton(() => view.close())),
-    host);
-  view.destroy = () => showcase?.destroy?.();
-  return view;
-}
-
 const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new Promise((resolve, reject) => {
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -95,7 +53,7 @@ const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new P
   link.onload = resolve;
   link.onerror = reject;
   document.head.append(link);
-}))).then(() => Promise.all(["site/trophies.css", "site/community.css", "site/social-showcase.css", "site/home.css"].map(href => new Promise((resolve) => {
+}))).then(() => Promise.all(["site/trophies.css", "site/community.css", "site/home.css"].map(href => new Promise((resolve) => {
   const skin = document.createElement("link");
   skin.rel = "stylesheet";
   skin.href = href;
@@ -111,22 +69,15 @@ const views = {
   board: boardPanel,
   training: trainingPanel,
   merch: merchPanel,
-  community: communityPanel,
-  roots: rootsPanel
+  community: communityPanel
 };
 const stack = new Map();
-const playHref = () => {
-  const url = new URL("play.html", location.href);
-  if (new URLSearchParams(location.search).has("nobar")) url.searchParams.set("nobar", "");
-  return url.href;
-};
 const ctx = {
   root: document.querySelector("#panels"), content, safety, save: createSave(), flags: {}, open, site: true,
   asset: path => new URL("../../assets/" + path, import.meta.url).href,
   glasses: path => new URL("../assets/glasses/" + path, import.meta.url).href,
   say: message => { document.querySelector("#status").textContent = message; },
-  calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  launch: () => location.assign(playHref())
+  calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches
 };
 export function bindSave(sharedSave) {
   if (sharedSave) ctx.save = sharedSave;

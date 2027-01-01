@@ -85,7 +85,8 @@ export function filmsPanel(ctx, { filmId } = {}) {
       h("p.reel-credit", null, f.credit),
       h("div.reel-actions", null,
         h("a.lop-link.reel-out", { href: f.url, target: "_blank", rel: "noopener noreferrer" }, "Watch on YouTube", h("span.lop-sr", null, " (opens in a new tab)")),
-        h("button.lop-btn.reel-ride-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")));
+        // On the website, Powder Day is reached from the header only.
+        ctx.site ? null : h("button.lop-btn.reel-ride-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")));
     if (!quiet) {
       reel.classList.remove("is-new");
       void reel.offsetWidth;
@@ -150,11 +151,11 @@ export function filmsPanel(ctx, { filmId } = {}) {
   view.el = h("div.lodge", null,
     h("header.panel-top", null,
       firstHeading("h2", "lop-title", "Films"),
-      h("p.panel-note", null, "Blaize Kelly is the featured family filmmaker. Love of Powder is the wider powder culture brand."),
+      h("p.panel-note", null, ctx.site ? "Original ski films by Blaize Kelly." : "Blaize Kelly is the featured family filmmaker. Love of Powder is the wider powder culture brand."),
       closeButton(() => view.close())),
     h("div.films-subbar", null,
       officialChannels(content),
-      h("button.lop-btn.lop-btn--quiet.films-bridge-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")),
+      ctx.site ? null : h("button.lop-btn.lop-btn--quiet.films-bridge-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")),
     reel,
     h("div.deck-wrap", null, tabs, deck),
     ctx.flags?.runthrough ? runThrough() : null);

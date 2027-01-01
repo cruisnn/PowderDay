@@ -1,296 +1,116 @@
-/* Interactive 3D Portal Deck inside the One-Screen Mount Yotei Landing Hub */
-.hub-stage-grid {
-  position:relative;
-  z-index:1;
-  display:grid;
-  grid-template-columns:minmax(0, 1.02fr) minmax(0, 1.08fr);
-  align-items:center;
-  gap:clamp(22px, 3.6vw, 56px);
-  width:100%;
-  height:100%;
-  padding:clamp(20px, 3svh, 40px) var(--edge) clamp(62px, 8svh, 84px);
+/* Keep the summit visible above the home cards. */
+#hub { position:relative; display:grid; grid-template-rows:minmax(0,1fr) auto; gap:clamp(16px,3.8cqh,42px); padding:0 var(--edge) max(4cqh,env(safe-area-inset-bottom)); color:white; isolation:isolate }
+.snow,.shade { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-1 }
+.snow { object-position:50% 24% }
+.shade { background:linear-gradient(90deg,#061b33a3,transparent 65%),linear-gradient(0deg,#04192fc4,transparent 69%) }
+.hero-copy { align-self:end; text-shadow:0 2px 16px #061b335e }
+.locale,.takes,.takes button,.hero-social-pill { display:flex; align-items:center; gap:8px }
+.locale { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.14em; margin-bottom:12px }
+.locale svg,.takes svg { width:18px; height:18px; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round }
+.hero-copy h1 { font-size:clamp(56px,min(8.3cqw,14cqh),134px); line-height:.98; letter-spacing:-.045em }
+.hero-sub { max-width:52ch; margin:13px 0 clamp(16px,3cqh,32px); font-size:clamp(18px,1.55cqw,25px); line-height:1.32; font-weight:550; text-wrap:balance }
+.hero-socials { display:flex; flex-wrap:wrap; gap:9px }
+.hero-social-pill { justify-content:center; min-height:44px; padding:0 16px 0 13px; border-radius:99px; background:#071c31bc; color:white; font-size:15px; font-weight:700; white-space:nowrap; border:1px solid #ffffff80; transition:background-color .18s,color .18s }
+.hero-social-pill:hover,.takes button:hover { background:white; color:var(--ink) }
+.takes { position:absolute; top:clamp(14px,3cqh,32px); right:var(--edge); gap:6px; padding:3px; border-radius:32px; background:#071c31ad; font-size:14px; font-weight:650 }
+.takes button { border-radius:30px; min-height:44px; padding:0 12px }
+.hint { padding-inline:12px 6px; font-size:13px; border-right:1px solid #ffffff65; padding-right:16px }
+.hint::before { content:"↑"; margin-right:6px }
+.clean :is(.hero-copy,.hub-deck,.shade) { visibility:hidden }
+.clean :is(.hint,#replay), [data-mode="still"] :is(.hint,#replay) { display:none }
+
+.hub-deck { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(10px,1.15cqw,22px); perspective:1100px }
+.portal { display:flex; flex-direction:column; min-width:0; text-align:left; border-radius:15px; background:#fff; color:var(--ink); overflow:hidden; box-shadow:0 12px 30px -10px #04142499; transition:transform .28s cubic-bezier(.2,.85,.25,1.2),box-shadow .28s }
+@media (hover:hover) {
+  .portal:hover { transform:translate3d(0,-7px,12px) rotateX(4deg); box-shadow:0 22px 40px -10px #03132499 }
+  .portal:hover .portal-scene { transform:scale(1.055) }
+  .portal:hover .portal-words svg { transform:translate(2px,-2px) }
 }
+.portal:active { transform:scale(.975) }
+.portal:focus-visible { outline:3px solid white; outline-offset:3px }
+.portal-art { position:relative; display:block; height:clamp(80px,min(17cqh,11cqw),198px); overflow:hidden; background:#0f2438 }
+.portal-scene { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .45s }
+.portal-scrim { position:absolute; inset:0; background:linear-gradient(0deg,#08142445,transparent 80%) }
+.portal-words { display:flex; align-items:center; justify-content:space-between; padding:12px clamp(10px,1.1cqw,21px) 14px; gap:3px }
+.portal-words strong { font-family:var(--sign); font-stretch:79%; font-weight:740; font-size:clamp(18px,1.8cqw,30px); line-height:1.1; letter-spacing:-.015em; white-space:nowrap }
+.portal-ico { display:block; flex:none; transition:transform .25s }
+.portal-pill,.portal-stamp { position:absolute; left:10px; bottom:10px; display:flex; align-items:center; gap:5px; padding:5px 10px; border-radius:22px; background:#081626dc; color:white; font-size:12px; font-weight:700; line-height:1.2 }
+.portal-stamp { padding:3px 10px 3px 5px; background:white; color:var(--ink) }
+.portal-stamp img { width:23px; height:auto }
+.portal-play { position:absolute; left:50%; top:50%; width:42px; height:42px; transform:translate(-50%,-50%); border-radius:50%; display:grid; place-items:center; background:white; box-shadow:0 10px 24px #04152866 }
+.portal--shelf .portal-art { background:linear-gradient(#182c45,#405672 75%,#8c6545 76%,#382219) }
+.portal-shelf { position:absolute; inset:8% 5% 15%; display:flex; align-items:flex-end; gap:2% }
+.portal-shelf img { width:32%; height:auto; max-height:100%; object-fit:contain; transition:transform .3s }
+.portal:hover .portal-shelf img:nth-child(2) { transform:translateY(-5px) }
+.portal--merch .portal-art { display:grid; place-items:center; background:linear-gradient(132deg,#fff,#d9e5f2) }
+.portal-brand { width:78% }
+.portal-brand img { width:100%; height:auto; display:block }
 
-.hub-portal-host {
-  position:relative;
-  min-width:0;
-  width:100%;
-  display:grid;
-  gap:14px;
-  perspective:1300px;
-  perspective-origin:50% 45%;
-  transition:opacity .56s ease, transform .56s ease;
+@media (max-width:1000px) and (min-height:590px) {
+  .hub-deck { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .portal-art { height:min(13cqh,16cqw) }
+  .portal-words { padding:9px 12px }
+  .portal-words strong { font-size:22px }
 }
-
-.waiting .hub-portal-host,
-.clean .hub-portal-host {
-  opacity:0;
-  pointer-events:none;
-  transform:translateY(14px);
+@media (max-width:790px) {
+  #hub { padding-inline:14px; gap:16px; padding-bottom:max(18px,env(safe-area-inset-bottom)) }
+  .takes { top:12px; right:14px; font-size:13px; gap:0 }
+  .takes button { padding:0 9px; gap:5px; min-height:40px }
+  .takes svg { width:16px }
+  .hint { font-size:12px; padding-inline:8px }
+  .shade { background:linear-gradient(0deg,#06182fcb 0%,#06182fa6 57%,transparent 82%) }
+  .hero-copy h1 { font-size:min(15cqw,76px) }
+  .locale { font-size:11px; margin-bottom:6px }
+  .locale svg { width:15px }
+  .hero-sub { font-size:clamp(15px,4.1cqw,18px); margin:8px 0 14px; text-wrap:pretty }
+  .hero-socials { width:min(100%,440px); display:grid; grid-template-columns:1.65fr 1fr; gap:7px }
+  .hero-social-pill { font-size:clamp(12px,3.55cqw,15px); min-height:42px; padding:0 6px; gap:5px }
+  .hero-social-pill svg { width:18px }
+  .hero-social-pill:nth-child(4) { grid-area:2/1 }
+  .hub-deck { grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px }
+  .portal { border-radius:11px }
+  .portal-words { padding:8px 9px 10px }
+  .portal-words strong { font-size:clamp(16px,4.7cqw,22px) }
+  .portal-art { height:min(11.5cqh,22cqw) }
+  .portal-words svg,.portal-pill { display:none }
+  .portal-stamp { left:6px; bottom:6px; font-size:11px; padding:1px 6px 1px 2px }
+  .portal-stamp img { width:18px }
+  .portal-play { width:33px; height:33px }
 }
-
-.vista.settled .hub-portal-host {
-  transition-delay:.32s;
+@media (max-height:740px) {
+  .hero-sub { margin:7px 0 12px }
+  #hub { gap:12px; padding-bottom:14px }
+  .locale { display:none }
+  .hero-copy h1 { font-size:min(12.6cqh,14.4cqw) }
+  .portal-art { height:min(11.3cqh,17cqw) }
+  .portal-words { padding-block:7px }
 }
-
-.hub-sr {
-  position:absolute;
-  width:1px;
-  height:1px;
-  overflow:hidden;
-  clip-path:inset(50%);
-  white-space:nowrap;
+@media (max-width:370px) {
+  .hint,.portal-words svg { display:none }
+  .hero-social-pill { font-size:12px }
+  .portal-words { padding-inline:6px }
 }
-
-.hub-deck {
-  --drag:0px;
-  position:relative;
-  display:grid;
-  place-items:center;
-  min-height:clamp(355px, 47svh, 450px);
-  transform-style:preserve-3d;
-  cursor:grab;
-  touch-action:pan-y;
-  outline:none;
-  user-select:none;
+@media (max-height:610px), (max-width:1000px) and (max-height:690px) {
+  .portal-pill,.portal-stamp,.portal-words svg,.hint,.locale { display:none }
+  .hero-sub { font-size:14px; margin-block:5px 9px; max-width:66ch }
+  .hero-socials { gap:5px }
+  .hero-social-pill { min-height:35px; font-size:12px; padding-inline:8px }
+  .portal-art { height:10cqh }
 }
-
-.hub-deck.is-dragging { cursor:grabbing }
-.hub-deck:focus-visible { outline:3px solid #5cc8f2; outline-offset:6px; border-radius:16px }
-
-.hub-card {
-  --ox:0;
-  --abs:0;
-  position:absolute;
-  width:min(100%, 420px);
-  border-radius:16px;
-  overflow:hidden;
-  background:rgba(243, 247, 251, 0.96);
-  color:#0d1e31;
-  border:1px solid rgba(255, 255, 255, 0.85);
-  box-shadow:0 24px 54px rgba(7, 20, 36, 0.42), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
-  transform:
-    translate3d(calc((var(--ox) * min(12vw, 118px)) + var(--drag)), calc(var(--abs) * 10px), calc(var(--abs) * -110px))
-    rotateY(calc(var(--ox) * -19deg))
-    scale(calc(1 - (var(--abs) * 0.085)));
-  transform-origin:center center;
-  transition:transform .48s cubic-bezier(.22, .8, .26, 1), opacity .38s ease, box-shadow .38s ease;
-  opacity:calc(1 - (var(--abs) * 0.34));
-  cursor:pointer;
+@media (max-height:589px) and (min-width:600px) {
+  .hub-deck { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px }
+  .portal-words { padding:6px }
+  .portal-words strong { font-size:clamp(14px,2cqw,18px) }
+  .hero-socials { display:flex; width:auto }
+  .takes { top:8px; right:12px }
+  .mast { padding-block:4px }
+  .mast nav button { min-height:28px }
+  .hero-copy h1 { font-size:10cqh }
+  #hub { gap:9px; padding:0 14px 9px }
 }
-
-.hub-deck.is-dragging .hub-card { transition:none }
-.hub-card.is-far { opacity:0; pointer-events:none }
-
-.hub-card.is-front {
-  position:relative;
-  transform:translate3d(var(--drag), 0, 0) rotateY(0deg) scale(1);
-  opacity:1;
-  cursor:default;
-  box-shadow:0 28px 62px rgba(5, 16, 30, 0.52), 0 0 0 1px rgba(92, 200, 242, 0.45);
-}
-
-.hub-card[data-tone="night"] {
-  background:linear-gradient(180deg, #122840 0%, #0b1929 100%);
-  color:#f3f7fb;
-  border-color:rgba(92, 200, 242, 0.36);
-}
-
-.hub-card-media {
-  position:relative;
-  aspect-ratio:16 / 8.5;
-  overflow:hidden;
-  background:#0d1e31;
-}
-
-.hub-card-media img {
-  position:static;
-  display:block;
-  width:100%;
-  height:100%;
-  object-fit:cover;
-  pointer-events:none;
-  animation:none !important;
-}
-
-.hub-card-badge {
-  position:absolute;
-  top:10px;
-  left:10px;
-  padding:4px 10px;
-  border-radius:999px;
-  background:rgba(11, 16, 23, 0.84);
-  color:#fff;
-  font-size:12px;
-  font-weight:700;
-  letter-spacing:.04em;
-  border:1px solid rgba(255, 255, 255, 0.22);
-}
-
-.hub-card-body {
-  padding:15px 18px 18px;
-}
-
-.hub-card-kicker {
-  margin:0 0 4px;
-  font-size:11.5px;
-  font-weight:700;
-  letter-spacing:.09em;
-  text-transform:uppercase;
-  color:#096799;
-}
-
-.hub-card[data-tone="night"] .hub-card-kicker { color:#5cc8f2 }
-
-.hub-card-title {
-  margin:0 0 6px;
-  font-family:var(--sign);
-  font-stretch:79%;
-  font-size:clamp(24px, 2vw, 31px);
-  line-height:1.04;
-}
-
-.hub-card-summary {
-  margin:0 0 10px;
-  font-size:14.5px;
-  line-height:1.42;
-  color:#384d63;
-}
-
-.hub-card[data-tone="night"] .hub-card-summary { color:#d2e2f0 }
-
-.hub-card-proof {
-  margin:0 0 13px;
-  padding:7px 10px;
-  border-left:3px solid #1496d4;
-  border-radius:0 6px 6px 0;
-  background:#e6f1fa;
-  color:#0d1e31;
-  font-size:13px;
-  font-weight:600;
-  line-height:1.35;
-}
-
-.hub-card[data-tone="night"] .hub-card-proof {
-  background:rgba(92, 200, 242, 0.14);
-  color:#eef6fc;
-}
-
-.hub-card-foot { display:flex; align-items:center }
-
-.hub-card-cta {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  min-height:42px;
-  padding:9px 16px;
-  border-radius:7px;
-  background:#0d1e31;
-  color:#fff;
-  font-size:14.5px;
-  font-weight:700;
-  transition:background-color .15s ease, transform .15s ease;
-}
-
-.hub-card[data-tone="night"] .hub-card-cta {
-  background:#1496d4;
-  color:#071320;
-}
-
-.hub-card-cta:hover {
-  background:#1496d4;
-  color:#fff;
-  transform:translateY(-1px);
-}
-
-.hub-card[data-tone="night"] .hub-card-cta:hover {
-  background:#5cc8f2;
-  color:#071320;
-}
-
-.hub-deck-bar {
-  display:grid;
-  grid-template-columns:auto minmax(0, 1fr) auto;
-  align-items:center;
-  gap:8px;
-  width:100%;
-}
-
-.hub-arrow {
-  min-height:34px;
-  padding:0 12px;
-  border-radius:999px;
-  background:rgba(9, 25, 43, 0.82);
-  color:#fff;
-  border:1px solid rgba(255, 255, 255, 0.34);
-  font-size:12.5px;
-  font-weight:700;
-  white-space:nowrap;
-}
-
-.hub-arrow:hover { background:#fff; color:#0d1e31 }
-
-.hub-dock {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  gap:5px;
-}
-
-.hub-dock-btn {
-  min-height:32px;
-  padding:4px 10px;
-  border-radius:999px;
-  background:rgba(9, 25, 43, 0.72);
-  color:#eef6fc;
-  border:1px solid rgba(255, 255, 255, 0.28);
-  font-size:12px;
-  font-weight:700;
-  white-space:nowrap;
-  transition:background-color .15s ease, color .15s ease;
-}
-
-.hub-dock-btn:hover,
-.hub-dock-btn.is-active {
-  background:#fff;
-  color:#0d1e31;
-  border-color:#fff;
-}
-
-.hub-portal-host.is-calm .hub-card { transition:none }
-.hub-portal-host.is-calm .hub-card:not(.is-front) { opacity:0; pointer-events:none; transform:none }
-.hub-portal-host.is-calm .hub-card.is-front { transform:none }
-
-@media (prefers-reduced-motion: reduce) {
-  .hub-card { transition:none }
-  .hub-card:not(.is-front) { opacity:0; pointer-events:none; transform:none }
-  .hub-card.is-front { transform:none }
-}
-
-@media (max-width: 1020px) {
-  .hub-stage-grid {
-    grid-template-columns:1fr;
-    align-content:start;
-    height:auto;
-    padding:24px var(--edge) 84px;
-    gap:22px;
-  }
-  .hub-deck { min-height:340px }
-  .hub-card {
-    width:min(100%, 360px);
-    transform:
-      translate3d(calc((var(--ox) * 14%) + var(--drag)), calc(var(--abs) * 8px), calc(var(--abs) * -60px))
-      rotateY(calc(var(--ox) * -10deg))
-      scale(calc(1 - (var(--abs) * 0.06)));
-  }
-}
-
-@media (max-width: 650px) {
-  .hub-stage-grid { padding:18px var(--edge) 80px; gap:18px }
-  .hub-card { width:calc(100% - 24px); max-width:340px }
-  .hub-card.is-front { width:calc(100% - 24px); max-width:340px }
-  .hub-card-body { padding:13px 14px 15px }
-  .hub-card-title { font-size:23px }
-  .hub-card-summary { font-size:13.5px }
-  .hub-dock-btn { font-size:11.5px; padding:4px 9px }
+@media (max-height:480px) {
+  .takes button { min-height:36px }
+  .hero-sub { max-width:60cqw; font-size:13px }
+  .portal-words svg { display:none }
+  .mast nav { display:none }
 }

@@ -1,0 +1,63 @@
+/* Native scroll travel only exists after landing. All pictures share one viewport. */
+.stage { height:100vh; height:100dvh; overflow:hidden; scrollbar-width:none; overscroll-behavior-y:contain; outline:none; background:white }
+.stage[data-mode="explore"] { overflow-y:auto }
+.stage[data-mode="explore"]::after { content:""; display:block; height:max(2500px, 360svh) }
+.canvas { position:sticky; top:0; width:100%; height:100%; overflow:hidden; container-type:size; isolation:isolate }
+.home { position:absolute; inset:0; isolation:isolate; display:grid; grid-template-rows:auto minmax(0,1fr) }
+.home[inert] { visibility:hidden }
+[data-intro="reveal"] .home { visibility:visible }
+.home .mast, .hero-copy, .hub-deck, .takes { opacity:var(--arrival,1); transform:translateY(calc(26px * (1 - var(--arrival,1)))) }
+#skip { position:absolute; right:max(16px,env(safe-area-inset-right),3cqw); top:max(16px,env(safe-area-inset-top),3cqh); z-index:5; padding:10px 17px; border-radius:40px; font-size:15px; font-weight:700; line-height:22px; color:white; background:rgba(9,24,39,.78); border:1px solid #ffffff73 }
+#skip::after { content:""; display:inline-block; margin-left:10px; width:7px; height:7px; border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg) }
+#skip:hover { background:#102036 }
+/* The two white halves meet in the gap between LOVE and OF. */
+.film-open, .curtains, .wing { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.film-open { object-fit:cover; object-position:50% 45% }
+.stage:not([data-intro="film"]) .film-open { visibility:hidden }
+.stage:is([data-intro="home"],[data-intro="montage"]) .curtains { visibility:hidden }
+.wing { background:white }
+.wing:first-child { clip-path:inset(0 calc(50% + min(2.75cqw,34px)) 0 0) }
+.wing:last-child { clip-path:inset(0 0 0 calc(50% - min(2.75cqw,34px) - 1px)) }
+.wordmark { opacity:0; position:absolute; left:50%; top:50%; width:min(86cqw, 1060px); height:auto; transform:translate(-50%, -50%) }
+
+.flight, .space, .reactions { position:absolute; inset:0 }
+.flight { --orbit:clamp(30cqh, 33cqw, 59cqh); overflow:hidden; background:linear-gradient(167deg, #09234373, #02152de6), url("clips/ig-lop2-wide.jpg") center/cover }
+.space { perspective:1100px; perspective-origin:50% 48% }
+.space button { position:absolute; top:50%; left:50%; overflow:hidden; border-radius:2.1cqh; background:#102237; box-shadow:0 16px 45px -12px #0008; transform-origin:center; backface-visibility:hidden }
+.space button:focus-visible { outline:4px solid white; outline-offset:2px }
+.space button::after { content:""; position:absolute; inset:0; border-radius:inherit; border:1px solid #ffffff75; background:linear-gradient(#03111e52,transparent 24%,transparent 70%,#03111e70) }
+.space button:hover::after { border:2px solid white }
+.space img,.space video { display:block; width:100%; height:100%; object-fit:cover }
+.space .feature { z-index:1; width:min(56cqh,80cqw); height:97cqh; background:#134278 url("clips/ig-lop2.jpg") center/cover }
+.feature video:not(.ready) { visibility:hidden }
+.floating { height:70cqh; width:39cqh }
+.floating img { transform:scale(1.08) }
+.floating:is([data-panel="story"],[data-panel="merch"],[data-panel="shelf"]) img { transform:scale(1.36); transform-origin:center 78% }
+.destination { position:absolute; z-index:1; top:8%; left:7%; display:flex; align-items:center; gap:6px; font-weight:700; font-size:clamp(14px,2cqh,21px); color:white; text-shadow:0 1px 6px #031324 }
+.destination span { font-size:1.12em }
+.floating[data-panel="shelf"] img { transform:scale(1.55); transform-origin:center bottom }
+.reactions { pointer-events:none; color:white; background:linear-gradient(0deg, #020d1ed9, #021c3400 38%) }
+.reactions > svg { position:absolute; top:104%; height:auto; will-change:transform,opacity }
+.proof,.comment { position:absolute; transform-origin:bottom left }
+.proof { left:5cqw; bottom:9cqh; line-height:1; text-shadow:0 3px 16px #0005 }
+.proof small { display:block; font-weight:700; font-size:clamp(16px,1.8cqw,30px); margin-bottom:8px }
+.proof strong { display:block; font-family:var(--sign); font-stretch:78%; font-weight:800; font-size:min(9cqw,15cqh); letter-spacing:-.055em; white-space:nowrap }
+.comment { right:6cqw; bottom:11cqh; display:flex; align-items:center; gap:14px; max-width:min(43cqw,530px); border-radius:24px 24px 5px 24px; padding:16px 22px; font-size:clamp(18px,1.85cqw,30px); line-height:1.18; font-weight:700; background:white; color:#0c2037; box-shadow:0 8px 32px #0003 }
+.comment svg { flex:none; width:1.35em; color:#ff2e63 }
+@media (max-aspect-ratio:1/1) {
+  /* Slide the decoded frame as one layer instead of repainting its crop. */
+  .film-open { width:177.778cqh; max-width:none; transform:translate3d(var(--pan,0px),0,0) }
+  .flight { --orbit:57cqw }
+  .floating { width:49cqw; height:71cqw }
+  .floating .destination { clip-path:inset(50%) }
+  .space .feature { height:min(86cqh,147cqw); top:46% }
+  .reactions { background:linear-gradient(0deg,#010c20eb,transparent 45%) }
+  .proof { bottom:19cqh; left:8cqw }
+  .proof strong { font-size:min(17cqw,10cqh) }
+  .proof small { margin-bottom:4px }
+  .comment { left:8cqw; right:auto; bottom:5.5cqh; max-width:84cqw; padding:12px 15px; font-size:clamp(15px,4.2cqw,22px); gap:10px }
+  .feature .destination { top:7%; left:6% }
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important }
+}

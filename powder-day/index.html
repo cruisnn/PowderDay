@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Love of Powder | Global Powder Community, Viral Roots &amp; Ski Films</title>
-<meta name="description" content="Since 2018: 21K+ followers, 2,750+ posts, 551K top viral reel. Enter Love of Powder's one-screen 3D community hub for the Town Square, Hokkaido films, Trophies, Community Merch, and Powder Day.">
+<title>Love of Powder | Come share the mountain</title>
+<meta name="description" content="Sharing deep snow since 2018, with every skier and filmer credited. Meet other skiers, watch the films and keep your ski trip trophies.">
 <link rel="icon" href="../assets/brand/icon-512.png">
 <script>
   // Old direct links into a specific game scene are still playable.
@@ -14,57 +14,62 @@
   }
 </script>
 <link rel="stylesheet" href="site/home.css">
-<link rel="stylesheet" href="site/hero-brand.css">
+<link rel="stylesheet" href="site/intro.css">
 <link rel="stylesheet" href="site/hub-deck.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Saira:wdth,wght@75..100,500..800&display=swap" media="print" onload="this.media='all'">
 <script type="module" src="site/home.js"></script>
 </head>
 <body>
-<a class="skip" href="#hub-deck">Skip to 3D community hub</a>
-<header class="mast">
-  <a href="./" class="brand"><img src="../assets/brand/wordmark.svg" alt="Love of Powder" width="1988" height="361"></a>
-  <nav aria-label="Website">
-    <button type="button" data-panel="lodge">Films</button>
-    <button type="button" data-panel="community">Community</button>
-    <button type="button" data-panel="shelf">Trophies</button>
-    <button type="button" data-panel="story">Our Story</button>
-    <button type="button" data-panel="merch">Merch</button>
-    <button type="button" data-panel="board">Contact Us</button>
-  </nav>
-  <a class="play" href="play.html">Powder Day</a>
-</header>
-<main class="hub-main">
-  <section class="vista film hub-vista" aria-label="Love of Powder 3D community hub">
-    <img class="snow" src="site/utsuroi-snow.jpg" fetchpriority="high" alt="Mount Yotei rising over snow-covered Hokkaido">
-    <video class="film-open" muted playsinline disablepictureinpicture preload="auto" aria-hidden="true"></video>
-    <div class="hub-stage-grid">
-      <div class="hero-copy">
-        <p class="eyebrow">Since 2018 · 21K+ Followers · 2,750+ Posts · 551K Top Reel</p>
-        <h1>You Are the Community.</h1>
-        <p class="hero-sub">For eight years we have shared the world's deepest powder, credited every skier, and never shoved products in your face. Now we ask one thing back: connect with each other and share your stories.</p>
-        <div class="hero-socials" id="hero-socials" aria-label="Official Love of Powder channels"></div>
-        <div class="hero-actions">
-          <button type="button" class="watch" data-panel="community">Enter Town Square <span>Lodge Board</span></button>
-          <button type="button" class="hero-secondary" data-panel="roots">551K Viral Roots</button>
+<main class="stage" id="stage" aria-label="Love of Powder. Scroll up from home to explore the intro." data-intro="film" data-mode="auto" tabindex="-1">
+  <div class="canvas">
+    <div class="home" inert>
+      <header class="mast">
+        <a href="#hub" class="brand"><img src="../assets/brand/wordmark.svg" alt="Love of Powder" width="1988" height="361"></a>
+        <nav aria-label="Website">
+          <button type="button" data-panel="lodge">Films</button>
+          <button type="button" data-panel="community">Community</button>
+          <button type="button" data-panel="shelf">Trophies</button>
+          <button type="button" data-panel="story">Our Story</button>
+          <button type="button" data-panel="merch">Merch</button>
+          <button type="button" data-panel="board">Contact Us</button>
+        </nav>
+        <a class="play" href="play.html">Powder Day</a>
+      </header>
+      <section id="hub" aria-labelledby="hub-title">
+        <img class="snow" src="site/utsuroi-snow.jpg" fetchpriority="low" decoding="async" alt="Mount Yotei rising over snow-covered Hokkaido">
+        <div class="shade"></div>
+        <div class="hero-copy">
+          <p class="locale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>Mount Yotei, Japan</p>
+          <h1 id="hub-title" tabindex="-1">Love of Powder</h1>
+          <p class="hero-sub">We've spent years in the comments sharing deep snow and laughing at our bails. We've upgraded. Welcome to the mountain.</p>
+          <div class="hero-socials" id="hero-socials" role="group" aria-label="Official Love of Powder channels"></div>
         </div>
-      </div>
-      <div class="hub-portal-host" id="hub-deck" aria-label="3D portal switcher"></div>
+        <div class="hub-deck" id="hub-deck" role="group" aria-label="Places to go"></div>
+        <div class="takes">
+          <span class="hint">Scroll back to explore</span>
+          <button type="button" id="replay">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M4 9a9 9 0 1 1 0 7"/></svg>Replay Intro
+          </button>
+          <button type="button" id="scene" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span>Hide titles</span>
+          </button>
+        </div>
+      </section>
     </div>
-    <div class="takes" role="group" aria-label="Opening controls">
-      <button type="button" id="replay" aria-label="Replay hype intro" title="Replay hype intro">Replay Intro</button>
-      <button type="button" id="scene" aria-label="Hide titles" title="Hide titles" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
-      </button>
+    <div class="flight" hidden>
+      <div class="space"></div>
+      <div class="reactions" aria-hidden="true"></div>
     </div>
-  </section>
-</main>
-<footer class="end">
-  <img src="../assets/brand/icon.svg" width="42" height="42" alt="Love of Powder">
-  <div class="end-copy">
-    <p class="end-credit">The skier gets the credit. Always. Built on eight years of real powder community, not starting from scratch.</p>
+    <div class="curtains" aria-hidden="true">
+      <div class="wing"><img class="wordmark" src="../assets/brand/wordmark.svg" alt="" width="1988" height="361"></div>
+      <div class="wing"><img class="wordmark" src="../assets/brand/wordmark.svg" alt="" width="1988" height="361"></div>
+    </div>
+    <video class="film-open" muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
+    <button type="button" id="skip">Skip Intro</button>
   </div>
-  <nav aria-label="Social channels"></nav>
-</footer>
+</main>
 <div id="panels" class="pd"></div><div role="status" id="status"></div>
 </body>
 </html>
