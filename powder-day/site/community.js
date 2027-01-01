@@ -163,7 +163,7 @@ export function mountCommunityForum(container, { content, save, store, onOpenPan
   const searchInput = el("input", {
     class: "lb-search",
     type: "search",
-    placeholder: "Search the Lodge Board",
+    placeholder: "Search Town Square",
     "aria-label": "Search threads",
     autocomplete: "off"
   });
@@ -191,6 +191,8 @@ export function mountCommunityForum(container, { content, save, store, onOpenPan
     return counts;
   };
 
+  const topics = { all: "All topics", snow: "Snow reports", notes: "Founder notes",
+    creators: "Filming", gear: "Gear", powderday: "Powder Day runs" };
   const renderTabs = () => {
     const counts = countsFor();
     tabsHost.replaceChildren();
@@ -207,7 +209,7 @@ export function mountCommunityForum(container, { content, save, store, onOpenPan
           renderFeed();
         }
       },
-        el("span", { class: "lb-tab-label", text: cat.label }),
+        el("span", { class: "lb-tab-label", text: topics[cat.id] || cat.label }),
         el("span", { class: "lb-tab-count", text: String(counts[cat.id] || 0) })
       ));
     }
@@ -495,15 +497,13 @@ export function mountCommunityForum(container, { content, save, store, onOpenPan
 
   const header = el("header", { class: "lb-header" },
     el("div", { class: "lb-heading" },
-      el("p", { class: "lb-kicker", text: "Community Town Square" }),
-      el("h2", { class: "lb-title-main", id: "community-title", text: "The Lodge Board" }),
       el("p", {
         class: "lb-lead",
-        text: "Pull up a chair for trip reports, longer Founder Notes from Marlene, creator drops, gear chat, and Powder Day runs. Share the mountain, and name the skier."
+        text: "Where did you ski last? Tell us about the snow, the crew or the bail you’re still laughing about."
       }),
       el("p", {
         class: "lb-honest",
-        text: "Posts and upvotes save in this browser right now. Export or import JSON anytime to back up or move your board."
+        text: "Posts and votes stay in this browser. You can export your board below."
       })
     ),
     startBtn

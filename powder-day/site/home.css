@@ -38,8 +38,9 @@ h1,h2 { font-family:var(--sign); font-stretch:79%; font-weight:760; letter-spaci
 
 #panels .sheet--community { background:#eef5fb; color:#0d1e31; --focus:#1496d4 }
 #panels .community-sheet { min-height:100%; background:#eef5fb; color:#0d1e31 }
-#panels .community-sheet-top { width:min(1180px, 100%); margin:0 auto; padding:1.25rem clamp(1.1rem, 3vw, 2.4rem) 0; display:flex; align-items:center; justify-content:space-between; gap:1rem }
-#panels .community-sheet-top .lop-title { font-size:clamp(1.6rem, 1.2rem + 1.4vw, 2.4rem); margin:0 }
+#panels .community-sheet-top { width:min(1180px, 100%); margin:0 auto; padding:1.25rem clamp(1.1rem, 3vw, 2.4rem) 0; display:flex; align-items:center; justify-content:flex-start; gap:.75rem }
+#panels .community-sheet-top .lop-title { font-size:clamp(1.65rem, 1.2rem + 1.6vw, 2.6rem); margin:0 auto 0 0 }
+#panels .community-sheet-top img { width:clamp(36px,5vw,52px); height:auto; border-radius:50% }
 
 #panels .sheet--board { background:#f3f7fb }
 #panels .contact { width:min(66rem, 100%); min-height:100%; margin:0 auto; padding:1.5rem clamp(1.1rem, 3vw, 2.4rem) 2.4rem; color:#0d1e31; background:#f3f7fb }

@@ -16,8 +16,9 @@
   max-width: 100%;
   overflow-x: hidden;
   color: var(--lb-ink);
-  background: var(--lb-snow);
-  padding: clamp(28px, 4vw, 72px) clamp(16px, 5.4vw, 112px);
+  margin: 0 auto;
+  max-width: 1180px;
+  padding: 16px clamp(1.1rem, 3vw, 2.4rem) 32px;
   font: 17px/1.45 "Hanken Grotesk", Arial, sans-serif;
 }
 
@@ -40,25 +41,6 @@
   max-width: 68ch;
 }
 
-.lodge-board .lb-kicker {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--lb-blue);
-}
-
-.lodge-board .lb-title-main {
-  margin: 0 0 10px;
-  font-family: "Saira", "Arial Narrow", sans-serif;
-  font-stretch: 79%;
-  font-weight: 760;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  font-size: clamp(32px, 4vw, 56px);
-}
-
 .lodge-board .lb-lead,
 .lodge-board .lb-honest,
 .lodge-board .lb-hint,
@@ -70,13 +52,18 @@
 
 .lodge-board .lb-lead {
   margin: 0 0 10px;
-  max-width: 62ch;
+  max-width: 56ch;
+  font-weight: 650;
+  font-size: 1.12em;
+  color: var(--lb-ink);
 }
 
 .lodge-board .lb-honest {
   margin: 0;
   font-size: 0.92rem;
 }
+
+.lodge-board .lb-status:empty { margin:0; min-height:0 }
 
 .lodge-board .lb-status {
   min-height: 1.4em;
@@ -205,14 +192,17 @@
 .lodge-board .lb-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
+  gap: 6px;
+  padding: 4px 0 9px;
+  margin: 0 0 6px;
+  font-size: 0.9em;
 }
 
 .lodge-board .lb-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: var(--lb-white);
   border: 1px solid var(--lb-line);
   border-radius: 999px;
@@ -441,16 +431,13 @@
   }
 }
 
-@media (max-width: 390px) {
-  #community,
-  .lodge-board {
-    padding-left: 14px;
-    padding-right: 14px;
-  }
-
-  .lodge-board .lb-tab {
-    width: 100%;
-    justify-content: space-between;
-    border-radius: 10px;
-  }
+@media (max-width: 720px) {
+  .lodge-board { font-size: 16px; padding: 12px 15px 24px }
+  .lodge-board .lb-header { gap: 12px; margin-bottom: 10px }
+  .lodge-board .lb-honest { font-size: 14px }
+  .lodge-board .lb-lead { font-size: 17px; margin-bottom: 5px }
+  .lodge-board .lb-sort-btn { padding: 7px 11px }
+  .lodge-board .lb-tab { font-size: 14px; padding: 7px 10px }
+  .lodge-board .lb-tab-count { display:none }
+  .lodge-board .lb-tools { margin-bottom: 10px }
 }
