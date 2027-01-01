@@ -125,111 +125,207 @@ export const TROPHY = {
   draft: true
 };
 
-// Community & Creator Showcase highlights for the homepage 3D kinetic feed.
-// Honest framing: real Love of Powder channels, Blaize Kelly as featured original filmmaker, and open creator spotlight slots.
+// Verified public Love of Powder & featured Hokkaido community proof (checked Dec 2026).
+// Real roots since 2018: Instagram @loveofpowder + YouTube @BlaizeKelly viewer exchanges.
+export const SOCIAL_PROOF = {
+  since: "2018",
+  followers: "21K+",
+  followersExact: 21065,
+  posts: "2,750+",
+  postsExact: 2749,
+  topReelViews: "551K",
+  topReelViewsNum: 551000,
+  ytTopViews: "34.8K",
+  ytTopViewsNum: 34868,
+  replyRate: "85.7%",
+  replyThreads: "90 of 105",
+  press: ["Ski Asia", "SKI Magazine"],
+  hypeCards: [
+    {
+      id: "ig-viral-reel",
+      platform: "Instagram",
+      handle: "@loveofpowder",
+      statTarget: 551,
+      statSuffix: "K",
+      statLabel: "views on pinned viral reel",
+      meta: "21K+ followers · 2,750+ posts since 2018",
+      quote: "Curating deep powder and crediting every skier since 2018."
+    },
+    {
+      id: "yt-storm-surge",
+      platform: "YouTube",
+      handle: "@BlaizeKelly",
+      statTarget: 34.8,
+      statDecimals: 1,
+      statSuffix: "K",
+      statLabel: "views on Hokkaido storm day",
+      meta: "UTSUROI 25K+ · KAIZEN 22.7K+ · 85.7% replies",
+      quote: "Japan Has THIS Much Snow Already?!"
+    },
+    {
+      id: "comment-connect",
+      platform: "Community",
+      handle: "Niseko Thread",
+      badge: "Real Comment",
+      quote: "\"Still around Niseko this week? Would love to link up for a ski.\"",
+      meta: "Skiers already meeting in the comments"
+    },
+    {
+      id: "comment-trip",
+      platform: "Community",
+      handle: "Trip Planning",
+      badge: "Real Impact",
+      quote: "\"Booked a spontaneous March trip to Niseko because of these updates.\"",
+      meta: "From a comment box to a real global ski community"
+    }
+  ]
+};
+
+// Real current Love of Powder & Hokkaido viral highlights for the homepage 3D kinetic showcase.
+// Built strictly from verified existing Instagram/YouTube history and real viewer conversations.
 export const COMMUNITY_HIGHLIGHTS = [
   {
-    id: "featured-utsuroi",
-    kind: "Featured Film",
-    badge: "Original Filmmaker",
-    title: "UTSUROI - A Hokkaido Winter",
-    subtitle: "Fifty-five minutes of deep Hokkaido storms, tree lines, and quiet morning skin tracks.",
-    credit: "Filmed by Blaize Kelly · Shared on Love of Powder",
-    location: "Hokkaido, Japan",
-    channel: "YouTube",
-    actionLabel: "Watch Featured Film",
-    actionType: "film",
-    filmIndex: 0,
-    tone: "bluebird",
-    image: "https://i.ytimg.com/vi/2_Iuedf7pn8/hqdefault.jpg"
-  },
-  {
-    id: "creator-spotlight-open",
-    kind: "Creator Showcase",
-    badge: "Featured Riders",
-    title: "Get Featured on Love of Powder",
-    subtitle: "Skiers, snowboarders, and mountain filmmakers worldwide: tag @loveofpowder with your line, your crew, and who held the camera.",
-    credit: "The skier gets the credit. Always.",
-    location: "Worldwide · 50+ Mountains",
+    id: "ig-551k-viral",
+    kind: "Instagram Viral Reel",
+    badge: "551K Views",
+    title: "551K Views & Eight Years of Powder Roots",
+    subtitle: "Since 2018, @loveofpowder has grown to 21K+ followers and 2,750+ credited posts, hitting 551K views on its top pinned reel alongside repeated 17K to 37K community clips.",
+    credit: "@loveofpowder · Founded by Marlene Kelly · Since 2018",
+    location: "Instagram · Worldwide",
     channel: "Instagram",
-    actionLabel: "Submit & Credit Guide",
-    actionType: "panel",
-    panel: "board",
+    metric: "551K views · 21K+ followers · 2,750+ posts",
+    commentSnippet: "Featured by Ski Asia and SKI Magazine - built one credited clip at a time.",
+    actionLabel: "Visit @loveofpowder",
+    actionType: "link",
+    url: "https://www.instagram.com/loveofpowder/",
     tone: "night",
     image: "site/utsuroi-snow.jpg"
   },
   {
-    id: "community-rusutsu-trees",
-    kind: "Powder Line",
-    badge: "Community Favourite",
-    title: "Birch Glades & Endless Refills",
-    subtitle: "Wide-spaced Hokkaido birch trees, waist-deep storm cycles, and chairlift stories shared across the global snow community.",
-    credit: "Filmed by Blaize Kelly · Rusutsu",
-    location: "Rusutsu, Hokkaido",
+    id: "yt-34k-storm",
+    kind: "YouTube Viral Storm",
+    badge: "34.8K Views",
+    title: "Japan Has THIS Much Snow Already?!",
+    subtitle: "Over 34,800 skiers tuned in for early-season Hokkaido storm laps at Asahidake, sparking dozens of real snow-depth questions and winter trip check-ins.",
+    credit: "Filmed by Blaize Kelly · @BlaizeKelly",
+    location: "Asahidake, Hokkaido",
     channel: "YouTube",
-    actionLabel: "Open Screening Room",
+    metric: "34.8K views · 16:55 · Storm Day",
+    commentSnippet: "\"Arrive in Hokkaido on January 4. It's gonna be rockin'!\"",
+    actionLabel: "Watch Storm Episode",
     actionType: "film",
-    filmIndex: 2,
-    tone: "frost",
-    image: "https://i.ytimg.com/vi/SuWZCNWakAk/hqdefault.jpg"
+    filmIndex: 1,
+    tone: "bluebird",
+    image: "https://i.ytimg.com/vi/2qT3k-gRvTk/hqdefault.jpg"
   },
   {
-    id: "community-trophies-card",
-    kind: "Trophy Flywheel",
-    badge: "Community Cards",
-    title: "Stamp Your Resorts & Share Your Card",
-    subtitle: "Tick off the 29 classic mountains, add your own home hill, write a trip memory, and export an Instagram-ready Love of Powder card.",
-    credit: "Community Tradition · Since 2018",
-    location: "Your Trophy Shelf",
-    channel: "Instagram",
-    actionLabel: "Build Your Story Card",
-    actionType: "panel",
-    panel: "shelf",
-    tone: "cyan",
+    id: "yt-comments-connect",
+    kind: "Real Viewer Conversations",
+    badge: "85.7% Replies",
+    title: "Skiers Already Trying to Connect in the Comments",
+    subtitle: "Across sampled Hokkaido uploads, 90 of 105 viewer threads turned into real back-and-forth: skiers asking to ski together in Niseko, comparing Furano vs Niseko, and sharing bus transfers.",
+    credit: "Real Community Threads · Beyond a Comment Box",
+    location: "Niseko · Furano · Global",
+    channel: "YouTube",
+    metric: "90 of 105 threads answered · Real trips planned",
+    commentSnippet: "\"Still around this week? Want to ski together?\" + \"Booked a spontaneous March trip to Niseko!\"",
+    actionLabel: "Connect in Town Square",
+    actionType: "scroll",
+    target: "#community",
+    tone: "frost",
     image: "site/birches-snow.jpg"
   },
   {
-    id: "community-town-square",
-    kind: "Town Square",
-    badge: "Lodge Board",
-    title: "Swap Snow Notes & Founder Stories",
-    subtitle: "Read longer mountain notes, drop today's snow report, talk touring gear, or share your cleanest Powder Day run in the web Lodge Board.",
-    credit: "Open Community Board · Local & Portable",
-    location: "Love of Powder Town Square",
-    channel: "Threads",
-    actionLabel: "Join the Town Square",
-    actionType: "scroll",
-    target: "#community",
-    tone: "slate",
+    id: "ig-credited-clips",
+    kind: "Global Curation",
+    badge: "37.3K & 25.7K Reels",
+    title: "Viral Clips From Fernie to Hokkaido, Credited Every Time",
+    subtitle: "From a 37.3K community reel and 17.5K Fernie Currie Headwall clip to 16.9K on Mount Yotei, every clip puts the skier and filmer first. Now we are giving those riders a home to connect.",
+    credit: "The skier gets the credit. Always.",
+    location: "Japan · Canada · Europe · Aus/NZ",
+    channel: "Instagram",
+    metric: "37.3K · 25.7K · 23.3K · 17.5K · 16.9K reels",
+    commentSnippet: "Real crews tagging @loveofpowder, swapping lines, and lifting up independent filmmakers.",
+    actionLabel: "See Credit Rules & Channels",
+    actionType: "panel",
+    panel: "board",
+    tone: "cyan",
     image: "site/hollow-snow.jpg"
+  },
+  {
+    id: "yt-utsuroi-film",
+    kind: "Feature Ski Film",
+    badge: "25K+ Views",
+    title: "UTSUROI - A Hokkaido Winter (Full 55-Min Film)",
+    subtitle: "25,000+ views, 268+ likes, and 81+ comments celebrating five months of storms, Rusutsu birch runs (15.8K views), and crew avalanche practice days inspired directly by the channel.",
+    credit: "Filmed by Blaize Kelly · Featured on Love of Powder",
+    location: "Hokkaido, Japan",
+    channel: "YouTube",
+    metric: "25K+ views · 81+ comments · 55:35",
+    commentSnippet: "\"This motivated our whole crew to run an avalanche rescue practice day.\"",
+    actionLabel: "Watch UTSUROI",
+    actionType: "film",
+    filmIndex: 0,
+    tone: "slate",
+    image: "https://i.ytimg.com/vi/2_Iuedf7pn8/hqdefault.jpg"
+  }
+];
+
+export const COMMUNITY_ROOTS = [
+  {
+    step: "01",
+    kicker: "2018 to Today",
+    title: "Real Roots Already Built",
+    body: "21K+ Instagram followers, 2,750+ credited posts, a 551K-view pinned viral reel, and Ski Asia plus SKI Magazine mentions. Love of Powder is not starting from zero.",
+    actionLabel: "Follow @loveofpowder",
+    actionType: "link",
+    url: "https://www.instagram.com/loveofpowder/"
+  },
+  {
+    step: "02",
+    kicker: "Beyond Comment Sections",
+    title: "Helping Skiers Actually Connect",
+    body: "In Blaize's YouTube comments, skiers already ask to ride together, trade Niseko-to-Furano bus tips, and plan trips with their kids. The Town Square gives them a real home to connect worldwide.",
+    actionLabel: "Open Town Square",
+    actionType: "scroll",
+    target: "#community"
+  },
+  {
+    step: "03",
+    kicker: "Earned Community Gear",
+    title: "Merch Worth Repping on the Hill",
+    body: "When a community delivers real value, real connections, and real mountain stories, wearing the mark means something. Proud-to-wear community gear, never a hollow merch drop.",
+    actionLabel: "Preview Community Merch",
+    actionType: "panel",
+    panel: "merch"
   }
 ];
 
 export const CREATOR_SPOTLIGHTS = [
   {
-    name: "Blaize Kelly",
-    role: "Featured Original Filmmaker",
-    where: "Hokkaido, Japan",
-    note: "Creator of UTSUROI and Hokkaido winter ski films, bringing original mountain filmmaking to the Love of Powder platform.",
-    actionLabel: "Watch Films",
-    actionType: "film",
-    filmIndex: 0
-  },
-  {
     name: "Marlene Kelly",
-    role: "Founder & Curator",
+    role: "Founder & Community Curator (Since 2018)",
     where: "50+ Resorts Worldwide",
-    note: "Started Love of Powder in 2018 to share deep powder moments and put every skier and filmmaker's credit front and centre.",
+    note: "Built @loveofpowder to 21K+ followers and 2,750+ posts by celebrating deep powder and putting every skier and filmer's credit first.",
     actionLabel: "Read Our Story",
     actionType: "panel",
     panel: "story"
   },
   {
-    name: "Next Featured Creator",
-    role: "Open Community Spotlight",
-    where: "Your Home Mountain",
-    note: "Have a powder edit, photo set, or mountain story? Tag @loveofpowder with skier and filmer credits to be considered for a feature.",
-    actionLabel: "How to Get Featured",
+    name: "Blaize Kelly",
+    role: "Featured Original Filmmaker",
+    where: "Hokkaido, Japan",
+    note: "Creator of UTSUROI (25K+ views) and Hokkaido storm films (34.8K+ views), answering 85.7% of viewer threads and sparking real ski connections.",
+    actionLabel: "Watch Hokkaido Films",
+    actionType: "film",
+    filmIndex: 0
+  },
+  {
+    name: "Global Ski Community",
+    role: "21K+ Riders & Filmmakers",
+    where: "Japan · Alps · North America · Aus/NZ",
+    note: "Tag @loveofpowder with your powder line, skier credit, and filmer credit. Every real moment helps build a stronger global snow community.",
+    actionLabel: "Share & Get Credited",
     actionType: "panel",
     panel: "board"
   }
@@ -338,14 +434,15 @@ export const FORUM_STARTER_THREADS = [
   }
 ];
 
-// Upcoming gear. Keep this quiet until there is something real to sell.
+// Upcoming community gear. Keep honest pre-launch clarity until there is something real to sell.
 export const MERCH = {
-  lead: "Love of Powder gear is coming later. This page is a quiet preview, not a shop.",
-  note: "Nothing is for sale yet. When merch is ready, it will stay simple and useful.",
+  lead: "Genuine community gear built for people who actually live for powder, swap mountain advice, and want to rep Love of Powder on the hill. Preview only, not a shop yet.",
+  ethos: "Merch only works when the community stands for something real first. We are building real connections, real mountain stories, and real value for skiers so wearing the mark in a summit photo feels earned.",
+  note: "Nothing is for sale yet. When Love of Powder gear launches, it will stay simple, durable, and built around Mum's original black peaks and ski-track mark.",
   tees: [
-    ["I Love Powder", "The classic tee, earned by completing runs and goals in Powder Day."],
-    ["I Completed Avalanche Training", "A commemorative tee for finishing avalanche training in Powder Day."],
-    ["I Dropped In", "A commemorative tee for dropping in on the mountain in Powder Day."]
+    ["I Love Powder", "The flagship white mountain tee with Mum's original black Love of Powder mark - built to wear from first chair to après and earned on the mountain in Powder Day."],
+    ["I Completed Avalanche Training", "A commemorative tee celebrating real mountain readiness and finishing Avalanche Training in Powder Day."],
+    ["I Dropped In", "A clean community crew tee for riders who dropped into the mountain and shared their line with @loveofpowder."]
   ]
 };
 

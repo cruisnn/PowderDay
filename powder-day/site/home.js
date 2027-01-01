@@ -1,14 +1,12 @@
 import * as content from "../../shared/content.js";
 import { createSave } from "../../shared/save.js";
 import { initHero } from "./hero-brand.js";
-import { mountSocialShowcase } from "./social-showcase.js";
-import { mountCommunityForum } from "./community.js";
+import { mountHubDeck } from "./hub-deck.js";
 
-const { FILMS, LINKS, STORY, STORY_LEAD } = content;
+const { FILMS, LINKS, SOCIAL_PROOF } = content;
 const $ = selector => document.querySelector(selector);
 const play = $(".play");
 const query = new URLSearchParams(location.search);
-const stillSrc = "site/utsuroi-snow.jpg";
 const save = createSave();
 
 // Carry a clean local playtest view into Powder Day without site-only camera parameters.
@@ -29,57 +27,32 @@ async function openPanel(name, props = {}) {
   }
 }
 
-function openFilmByIndex(filmIndex) {
-  const film = FILMS[Number(filmIndex)] || FILMS[0];
-  return openPanel("lodge", { filmId: film?.id });
+// 1. Opening powder wipe -> 3D viral social hype sequence -> crisp 4K Mount Yotei hub.
+initHero($(".vista"), { socialProof: SOCIAL_PROOF });
+
+// 2. Direct official social pills right inside the hero landing screen (not hidden at bottom).
+const heroSocials = $("#hero-socials");
+if (heroSocials) {
+  for (const key of ["instagram", "facebook", "threads", "youtube"]) {
+    const item = LINKS[key];
+    if (!item) continue;
+    const a = document.createElement("a");
+    a.className = "hero-social-pill";
+    a.href = item.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = key === "instagram" || key === "youtube" ? item.label + " " + item.handle : item.label;
+    heroSocials.append(a);
+  }
 }
 
-function scrollToSection(target) {
-  const node = typeof target === "string" ? document.querySelector(target) : target;
-  if (!node) return;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-}
-
-// 1. Hero opening pass -> white-powder Love of Powder logo reveal -> crisp 4K Mount Yotei still.
-initHero($(".vista"));
-
-// 2. 3D Kinetic Community & Social Showcase + Creator Spotlights.
-mountSocialShowcase($("#showcase"), {
-  content,
-  onOpenFilm: openFilmByIndex,
+// 3. Interactive 3D Portal Deck inside the one-screen Mount Yotei hub.
+mountHubDeck($("#hub-deck"), {
   onOpenPanel: name => openPanel(name),
-  onScrollTo: scrollToSection
+  onPlay: () => location.assign(play ? play.href : "play.html")
 });
 
-// 3. Featured Films strip (original Hokkaido filmmaking by Blaize Kelly).
-for (const i of [0, 2, 6]) {
-  const f = FILMS[i], card = document.createElement("a");
-  card.className = "card";
-  card.href = f.url;
-  card.dataset.film = i;
-  card.innerHTML = '<span class="frame"><img loading="lazy" alt="" referrerpolicy="no-referrer"><span></span></span><strong></strong><small></small>';
-  const img = card.querySelector("img");
-  img.onerror = () => { img.onerror = null; img.src = stillSrc; };
-  img.src = f.thumbFallback;
-  card.querySelector(".frame span").textContent = f.length;
-  card.querySelector("strong").textContent = f.title.split(" | ")[0].replace(" (Full Ski Film)", "");
-  card.querySelector("small").textContent = f.where + " · " + f.credit;
-  $("#reels").append(card);
-}
-
-// 4. Website Community Town Square / Lodge Board.
-mountCommunityForum($("#community"), {
-  content,
-  save,
-  onOpenPanel: name => openPanel(name)
-});
-
-// 5. Our Story preview (Marlene's approved sentences verbatim).
-$("#story h2").textContent = STORY_LEAD;
-$("#story div+div p").textContent = STORY[1];
-
-// 6. Footer official channels.
+// 4. Slim footer channel links.
 for (const key of ["instagram", "facebook", "threads", "youtube"]) {
   const item = LINKS[key];
   if (!item) continue;
@@ -91,7 +64,7 @@ for (const key of ["instagram", "facebook", "threads", "youtube"]) {
   $(".end nav").append(a);
 }
 
-// 7. Panel and film link delegation.
+// 5. Panel and film click delegation.
 document.addEventListener("click", async e => {
   const trigger = e.target.closest("[data-panel],[data-film]");
   if (!trigger || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;

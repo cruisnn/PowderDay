@@ -1,5 +1,6 @@
-// Love of Powder community showcase: kinetic card deck plus creator roster.
-// Mounts into a host container. Content comes from shared/content.js.
+// Love of Powder community showcase: verified roots, kinetic viral history,
+// community evolution, and creator roster. Mounts into a host container.
+// Content comes from shared/content.js.
 
 const FALLBACK_IMAGE = new URL("./utsuroi-snow.jpg", import.meta.url).href;
 const STYLE_HREF = new URL("./social-showcase.css", import.meta.url).href;
@@ -7,6 +8,13 @@ const AUTO_MS = 5500;
 const RESUME_MS = 8000;
 const SWIPE_PX = 42;
 const CHANNEL_KEYS = ["instagram", "facebook", "threads", "youtube"];
+const PROOF_STATS = [
+  { key: "since", fallback: "2018", label: "Founded" },
+  { key: "followers", fallback: "21K+", label: "Instagram Followers" },
+  { key: "posts", fallback: "2,750+", label: "Credited Posts" },
+  { key: "topReelViews", fallback: "551K", label: "Top Viral Reel" },
+  { key: "replyRate", fallback: "85.7%", label: "Viewer Threads Answered" }
+];
 
 function el(tag, attrs, ...kids) {
   const node = document.createElement(tag);
@@ -65,6 +73,9 @@ function runAction(item, hooks) {
   if (item.actionType === "film") hooks.onOpenFilm?.(item.filmIndex);
   else if (item.actionType === "panel") hooks.onOpenPanel?.(item.panel);
   else if (item.actionType === "scroll") hooks.onScrollTo?.(item.target);
+  else if (item.actionType === "link" && item.url) {
+    window.open(item.url, "_blank", "noopener,noreferrer");
+  }
 }
 
 function channelLabel(item) {
@@ -74,6 +85,25 @@ function channelLabel(item) {
   return item.label;
 }
 
+function makeCta(item, hooks, onActivate) {
+  const label = item?.actionLabel || "Open";
+  const isLink = item?.actionType === "link" && item.url;
+  const node = isLink
+    ? el("a", {
+      class: "ss-cta",
+      href: item.url,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      text: label
+    })
+    : el("button", { class: "ss-cta", type: "button", text: label });
+  node.addEventListener("click", event => {
+    if (onActivate && onActivate(event) === false) return;
+    if (!isLink) runAction(item, hooks);
+  });
+  return node;
+}
+
 export function mountSocialShowcase(container, options = {}) {
   const host = typeof container === "string" ? document.querySelector(container) : container;
   const noop = { destroy() {}, setIndex() {}, getIndex() { return 0; } };
@@ -81,7 +111,9 @@ export function mountSocialShowcase(container, options = {}) {
 
   const content = options.content || {};
   const highlights = Array.isArray(content.COMMUNITY_HIGHLIGHTS) ? content.COMMUNITY_HIGHLIGHTS : [];
+  const roots = Array.isArray(content.COMMUNITY_ROOTS) ? content.COMMUNITY_ROOTS : [];
   const creators = Array.isArray(content.CREATOR_SPOTLIGHTS) ? content.CREATOR_SPOTLIGHTS : [];
+  const proof = content.SOCIAL_PROOF || {};
   const links = content.LINKS || {};
   const creditLine = content.CREDIT?.headline || "The skier gets the credit. Always.";
   const hooks = {
@@ -123,56 +155,68 @@ export function mountSocialShowcase(container, options = {}) {
   const headingId = "ss-live-title";
   const head = el("header", { class: "ss-head" },
     el("div", { class: "ss-head-copy" },
-      el("p", { class: "ss-kicker", text: "Global Powder Culture" }),
-      el("h2", { id: headingId, class: "ss-title", text: "Live From the Community" }),
+      el("p", { class: "ss-kicker", text: "PROVEN COMMUNITY ROOTS · SINCE 2018" }),
+      el("h2", { id: headingId, class: "ss-title", text: "Eight Years of Deep Snow. Real People Connecting." }),
       el("p", {
         class: "ss-lead",
-        text: "Love of Powder is the community platform where riders and filmmakers earn the spotlight. Blaize Kelly is featured as original filmmaker. Every skier and filmer is named."
+        text: "Love of Powder is not starting from scratch. Since 2018 it has grown to 21K+ Instagram followers and 2,750+ credited posts, with viral reels up to 551K views, and skiers already trying to meet up and plan trips in the comments."
       })
     ),
     pills
   );
+
+  const proofStrip = el("div", {
+    class: "ss-proof-strip",
+    role: "list",
+    "aria-label": "Verified community proof"
+  });
+  for (const stat of PROOF_STATS) {
+    proofStrip.append(el("div", { class: "ss-stat", role: "listitem" },
+      el("strong", { class: "ss-stat-value", text: proof[stat.key] || stat.fallback }),
+      el("span", { class: "ss-stat-label", text: stat.label })
+    ));
+  }
 
   const deck = el("div", {
     class: "kinetic-deck",
     tabindex: "0",
     role: "region",
     "aria-roledescription": "carousel",
-    "aria-label": "Community highlights"
+    "aria-label": "Viral community history"
   });
   const cards = highlights.map((item, i) => {
     const img = el("img", { loading: i === 0 ? "eager" : "lazy" });
     bindImage(img, item.image);
-    const cta = el("button", {
-      class: "ss-cta",
-      type: "button",
-      text: item.actionLabel || "Open"
-    });
-    cta.addEventListener("click", event => {
+    const cta = makeCta(item, hooks, event => {
       event.stopPropagation();
-      if (swiped) return;
-      if (i !== index) {
-        goTo(i, true);
-        return;
+      if (swiped) {
+        event.preventDefault();
+        return false;
       }
-      runAction(item, hooks);
+      if (i !== index) {
+        event.preventDefault();
+        goTo(i, true);
+        return false;
+      }
+      return true;
     });
     const card = el("article", {
       class: "kinetic-card",
       dataset: { tone: item.tone || "frost", index: String(i) }
     },
-      el("div", { class: "kinetic-art" }, img),
+      el("div", { class: "kinetic-art" },
+        img,
+        item.badge ? el("span", { class: "ss-badge ss-viral", text: item.badge }) : null
+      ),
       el("div", { class: "kinetic-body" },
         el("div", { class: "kinetic-pills" },
           item.kind ? el("span", { class: "ss-kind", text: item.kind }) : null,
-          item.badge ? el("span", { class: "ss-badge", text: item.badge }) : null
+          item.channel ? el("span", { class: "ss-chip ss-chip-channel", text: item.channel }) : null
         ),
         el("h3", { class: "kinetic-name", text: item.title || "" }),
         el("p", { class: "kinetic-sub", text: item.subtitle || "" }),
-        el("div", { class: "kinetic-meta" },
-          item.location ? el("span", { class: "ss-chip", text: item.location }) : null,
-          item.channel ? el("span", { class: "ss-chip ss-chip-channel", text: item.channel }) : null
-        ),
+        item.metric ? el("p", { class: "ss-metric", text: item.metric }) : null,
+        item.commentSnippet ? el("p", { class: "ss-quote", text: item.commentSnippet }) : null,
         item.credit ? el("p", { class: "ss-credit", text: item.credit }) : null,
         cta
       )
@@ -199,9 +243,35 @@ export function mountSocialShowcase(container, options = {}) {
   nextBtn.addEventListener("click", () => goTo(index + 1, true));
 
   const stage = el("div", { class: "kinetic-stage" },
+    el("div", { class: "kinetic-intro" },
+      el("p", { class: "ss-kicker", text: "Viral History" }),
+      el("h3", { class: "kinetic-stage-title", text: "Real clips, real views, real conversations." })
+    ),
     deck,
     el("div", { class: "ss-controls" }, prevBtn, dots, nextBtn)
   );
+
+  const rootsBand = el("div", { class: "ss-roots" },
+    el("div", { class: "ss-roots-head" },
+      el("p", { class: "ss-kicker", text: "Community Evolution" }),
+      el("h3", { class: "ss-roots-title", text: "From Comment Section to Real Community" }),
+      el("p", {
+        class: "ss-lead",
+        text: "Eight years of credited powder clips already built the audience. Skiers are using the comments to find each other. That real community is why Love of Powder merch is genuine and worth repping on the hill."
+      })
+    )
+  );
+  const rootsGrid = el("div", { class: "ss-roots-grid" });
+  roots.forEach(item => {
+    rootsGrid.append(el("article", { class: "ss-root-card" },
+      el("span", { class: "ss-step", text: item.step || "" }),
+      el("p", { class: "ss-kicker", text: item.kicker || "" }),
+      el("h3", { class: "ss-root-title", text: item.title || "" }),
+      el("p", { class: "ss-root-body", text: item.body || "" }),
+      makeCta(item, hooks)
+    ));
+  });
+  rootsBand.append(rootsGrid);
 
   const roster = el("div", { class: "creator-roster" });
   const rosterGrid = el("div", { class: "creator-grid" });
@@ -209,12 +279,6 @@ export function mountSocialShowcase(container, options = {}) {
     const stills = ["./utsuroi-snow.jpg", "./birches-snow.jpg", "./hollow-snow.jpg"];
     const img = el("img", { loading: "lazy" });
     bindImage(img, new URL(stills[i % stills.length], import.meta.url).href);
-    const cta = el("button", {
-      class: "ss-cta",
-      type: "button",
-      text: spot.actionLabel || "Open"
-    });
-    cta.addEventListener("click", () => runAction(spot, hooks));
     rosterGrid.append(el("article", { class: "creator-card" + (i === 2 ? " creator-card-open" : "") },
       el("div", { class: "creator-art" }, img),
       el("div", { class: "creator-body" },
@@ -222,7 +286,7 @@ export function mountSocialShowcase(container, options = {}) {
         el("h3", { class: "creator-name", text: spot.name || "" }),
         el("p", { class: "creator-where", text: spot.where || "" }),
         el("p", { class: "creator-note", text: spot.note || "" }),
-        cta
+        makeCta(spot, hooks)
       )
     ));
   });
@@ -232,7 +296,7 @@ export function mountSocialShowcase(container, options = {}) {
       el("h3", { class: "creator-title", text: "Featured Creators" }),
       el("p", {
         class: "ss-lead",
-        text: "Blaize Kelly is the featured original filmmaker. Marlene Kelly founded and curates the community. The next spotlight is open to riders and filmmakers who share with credit."
+        text: "Marlene Kelly founded and curates @loveofpowder. Blaize Kelly is the featured original filmmaker. The community spotlight belongs to riders and filmmakers who share with credit."
       })
     ),
     rosterGrid,
@@ -242,7 +306,7 @@ export function mountSocialShowcase(container, options = {}) {
   const root = el("section", {
     class: "social-showcase",
     "aria-labelledby": headingId
-  }, head, live, stage, roster);
+  }, head, proofStrip, live, stage, rootsBand, roster);
 
   host.replaceChildren(root);
 
@@ -302,8 +366,8 @@ export function mountSocialShowcase(container, options = {}) {
     const current = highlights[index];
     live.textContent = current ? current.title : "";
     deck.setAttribute("aria-label", current
-      ? "Community highlights, showing " + current.title
-      : "Community highlights");
+      ? "Viral community history, showing " + current.title
+      : "Viral community history");
   }
 
   function goTo(next, fromUser) {
