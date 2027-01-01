@@ -121,7 +121,7 @@
 <p id="slow" role="status" hidden></p>
 <div id="sorry" role="alert"><p></p></div>
 <pre id="dbg"></pre>
-<noscript><style>#first { display: none !important; }</style><p style="color:#e8eef4;font:1rem/1.5 system-ui,sans-serif;padding:24px">Powder Day is a game, so it needs JavaScript switched on. <a style="color:#7fd4f4" href="../">Back to Love of Powder</a></p></noscript>
+<noscript><style>#first { display: none !important; }</style><p style="color:#e8eef4;font:1rem/1.5 system-ui,sans-serif;padding:24px">Powder Day is a game, so it needs JavaScript switched on. <a style="color:#7fd4f4" href="./">Return to Love of Powder</a></p></noscript>
 <script>
   // Written for browsers too old for the rest of the page, so that they hear why instead of looking at nothing.
   var stuck = false;
@@ -131,7 +131,7 @@
     if (first) first.style.display = "none";
     if (slow) slow.hidden = true;
     box.style.display = "grid";
-    box.firstElementChild.innerHTML = text + "<br>" + (again ? '<a href="" onclick="location.reload(); return false">Try again</a> ' : "") + '<a href="../">Back to Love of Powder</a>';
+    box.firstElementChild.innerHTML = text + "<br>" + (again ? '<a href="" onclick="location.reload(); return false">Try again</a> ' : "") + '<a href="./">Return to Love of Powder</a>';
   }
   var GPU = "";
   (function () {

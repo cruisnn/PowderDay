@@ -118,8 +118,8 @@ export function titleView(ctx, { phase }) {
         h("span.hub-launch-sub", null, "Walk the patio, rack and 3D lodge")),
       h("button.hub-launch-card", { type: "button", onclick: () => goGame("village") },
         symbol("park"),
-        h("span.hub-launch-title", null, "Village Signpost"),
-        h("span.hub-launch-sub", null, "Jump between mountain spots and site"))));
+        h("span.hub-launch-title", null, "Village Square"),
+        h("span.hub-launch-sub", null, "Choose a spot at the base"))));
 
   function toggleLauncher(force) {
     launcherOpen = force === undefined ? !launcherOpen : force;

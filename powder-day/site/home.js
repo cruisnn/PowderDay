@@ -2,66 +2,104 @@ import { FILMS, LINKS, STORY, STORY_LEAD } from "../../shared/content.js";
 
 const $ = selector => document.querySelector(selector);
 const play = $(".play");
-document.addEventListener("click", e => { if (!play.contains(e.target)) play.open = false; });
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && play.open) { play.open = false; $("summary").focus(); }
-});
-
-// The scene is a five second silent film. No animation loop, audio graph or GPU scene on the site.
-const takes = { A:"shoulder", B:"hollow", C:"birches", film:"utsuroi" };
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const query = new URLSearchParams(location.search);
-const requested = query.get("angle");
-// Preserve a clean local playtest view without carrying site-only camera
-// parameters, or any unrelated query parameters, into the game.
-if (query.has("nobar")) {
-  for (const link of play.querySelectorAll("a")) {
-    const target = new URL(link.href);
-    target.searchParams.set("nobar", "");
-    link.href = target.href;
-  }
+
+// Carry a clean local playtest view into Powder Day without site-only camera parameters.
+if (query.has("nobar") && play) {
+  const target = new URL(play.href);
+  target.searchParams.set("nobar", "");
+  play.href = target.href;
 }
-let angle = Object.hasOwn(takes, requested) ? requested : "A";
-const vista = $(".vista"), clip = $("video"), still = $(".snow");
-const defaultAlt = still.alt;
-let serial = 0, timeout;
+
+const vista = $(".vista"), openClip = $(".film-open"), loopClip = $(".film-loop"), still = $(".snow");
+const stillSrc = "site/utsuroi-snow.jpg";
+let serial = 0, timeout, loopReady = false, handed = false;
+
 function reveal() {
   vista.classList.remove("waiting");
   clearTimeout(timeout);
 }
-function settle() {
-  reveal();
-  vista.classList.remove("playing");
-  clip.pause();
+function pauseClips() {
+  openClip.pause();
+  loopClip.pause();
 }
-function scene(key, animate) {
-  angle = key;
-  const version = ++serial;
-  const base = "site/" + takes[key];
-  settle();
-  const film = key === "film";
-  vista.classList.toggle("film", film);
-  still.alt = film ? "Mount Yotei rising over snow-covered Hokkaido" : defaultAlt;
-  still.src = base + (animate ? ".jpg" : "-snow.jpg");
-  for (const b of document.querySelectorAll("[data-take]")) b.setAttribute("aria-pressed", b.dataset.take === key);
-  if (!animate) {
-    clip.onplaying = clip.ontimeupdate = clip.onended = clip.onerror = null;
-    if (clip.hasAttribute("src")) { clip.removeAttribute("src"); clip.load(); }
+function showStill() {
+  reveal();
+  vista.classList.remove("playing", "looping");
+  pauseClips();
+  still.src = stillSrc;
+}
+function canMove() {
+  return !motion.matches && !navigator.connection?.saveData;
+}
+function armLoop() {
+  loopReady = false;
+  loopClip.muted = true;
+  loopClip.defaultMuted = true;
+  loopClip.loop = true;
+  loopClip.playsInline = true;
+  loopClip.preload = "auto";
+  loopClip.oncanplay = () => { loopReady = true; };
+  loopClip.onerror = () => { loopReady = false; };
+  if (!loopClip.getAttribute("src")) {
+    loopClip.src = "site/utsuroi-loop.mp4";
+    loopClip.load();
+  } else if (loopClip.readyState >= 2) {
+    loopReady = true;
+  }
+}
+function handoff(version) {
+  if (serial !== version || handed) return;
+  handed = true;
+  if (!loopReady) {
+    showStill();
     return;
   }
-  clip.muted = true;
-  clip.src = base + ".mp4";
-  clip.onplaying = () => {
-    if (serial !== version || clip.paused) return;
+  try { loopClip.currentTime = 0; } catch (e) { /* some browsers reject a seek before metadata */ }
+  loopClip.play().then(() => {
+    if (serial !== version) return;
+    vista.classList.add("looping");
+    vista.classList.remove("playing");
+    reveal();
+    setTimeout(() => { if (serial === version) openClip.pause(); }, 480);
+  }).catch(() => { if (serial === version) showStill(); });
+}
+function playFilm() {
+  const version = ++serial;
+  handed = false;
+  vista.classList.add("film");
+  still.src = stillSrc;
+  still.alt = "Mount Yotei rising over snow-covered Hokkaido";
+  vista.classList.remove("playing", "looping");
+  pauseClips();
+  if (!canMove()) {
+    if (openClip.hasAttribute("src")) { openClip.removeAttribute("src"); openClip.load(); }
+    if (loopClip.hasAttribute("src")) { loopClip.removeAttribute("src"); loopClip.load(); }
+    reveal();
+    return;
+  }
+  armLoop();
+  openClip.muted = true;
+  openClip.defaultMuted = true;
+  openClip.playsInline = true;
+  openClip.preload = "auto";
+  openClip.src = "site/utsuroi.mp4";
+  openClip.onplaying = () => {
+    if (serial !== version || openClip.paused) return;
     vista.classList.add("playing");
-    still.src = base + "-snow.jpg";
   };
   // In the 4K Utsuroi cut, Blaize's powder spray fills the lens around 3.75s into the shot.
-  clip.ontimeupdate = () => { if (clip.currentTime >= (film ? 3.75 : 1.12)) reveal(); };
-  clip.onended = clip.onerror = settle;
+  openClip.ontimeupdate = () => {
+    if (serial !== version) return;
+    if (openClip.currentTime >= 3.75) reveal();
+    if (openClip.duration && openClip.duration - openClip.currentTime <= 0.28) handoff(version);
+  };
+  openClip.onended = () => handoff(version);
+  openClip.onerror = () => { if (serial === version) showStill(); };
   vista.classList.add("waiting");
-  timeout = setTimeout(reveal, film ? 5400 : 2300);
-  clip.play().catch(() => { if (serial === version) settle(); });
+  timeout = setTimeout(reveal, 5400);
+  openClip.play().catch(() => { if (serial === version) showStill(); });
 }
 function toggleTitles() {
   const hide = vista.classList.toggle("clean");
@@ -69,19 +107,11 @@ function toggleTitles() {
   $("#scene").setAttribute("aria-pressed", hide);
   $("#scene").setAttribute("aria-label", $("#scene").title = hide ? "Show titles" : "Hide titles");
 }
-for (const b of document.querySelectorAll("[data-take]")) {
-  b.addEventListener("click", () => {
-    const url = new URL(location.href);
-    url.searchParams.set("angle", b.dataset.take);
-    history.replaceState(null, "", url);
-    scene(b.dataset.take, !motion.matches && !navigator.connection?.saveData);
-  });
-}
-$("#replay").onclick = () => scene(angle, true);
+$("#replay").onclick = () => playFilm();
 $("#scene").onclick = toggleTitles;
 $(".hero-copy").onfocusin = reveal;
-motion.addEventListener("change", () => { if (motion.matches) scene(angle, false); });
-scene(angle, !motion.matches && !navigator.connection?.saveData);
+motion.addEventListener("change", () => { if (motion.matches) playFilm(); });
+playFilm();
 
 $("#story h2").textContent = STORY_LEAD;
 $("#story div+div p").textContent = STORY[1];
@@ -92,16 +122,18 @@ for (const i of [0, 2, 6]) {
   card.dataset.film = i;
   card.innerHTML = '<span class="frame"><img loading="lazy" alt="" referrerpolicy="no-referrer"><span></span></span><strong></strong><small></small>';
   const img = card.querySelector("img");
-  img.onerror = () => { img.onerror = null; img.src = "site/" + ["shoulder","hollow","birches"][[0,2,6].indexOf(i)] + "-snow.jpg"; };
+  img.onerror = () => { img.onerror = null; img.src = stillSrc; };
   img.src = f.thumbFallback;
   card.querySelector(".frame span").textContent = f.length;
   card.querySelector("strong").textContent = f.title.split(" | ")[0].replace(" (Full Ski Film)", "");
-  card.querySelector("small").textContent = f.where;
+  card.querySelector("small").textContent = f.where + " · Filmed by Blaize Kelly";
   $("#reels").append(card);
 }
-for (const {label, url} of Object.values(LINKS)) {
+for (const key of ["instagram", "facebook", "threads"]) {
+  const item = LINKS[key];
+  if (!item) continue;
   const a = document.createElement("a");
-  a.href = url; a.textContent = label;
+  a.href = item.url; a.textContent = item.label;
   $(".end nav").append(a);
 }
 document.addEventListener("click", async e => {

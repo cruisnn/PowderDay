@@ -39,7 +39,7 @@ export function freestyle(k) {
       return onKnuckle > .72;
     }
     k.styleLoad = Math.max(k.crouch, nearLip);
-    k.stylePress = queued.hold ? (queued.id === "layback-360" ? -1 : 1) : 0;
+    k.stylePress = 0;
     k.move = k.styleLoad ? queued.id : "";
     return false;
   }
@@ -76,16 +76,15 @@ export function freestyle(k) {
     const rotate = smooth(0, .94, u);
     k.spin = a.yaw + (a.end - a.yaw) * rotate;
     k.flip = a.pitch + (a.pitchEnd - a.pitch) * smooth(.025, .92, u);
-    const tilt = m.axis === "cork" ? 1.18 : m.axis === "misty" ? -.64 : m.axis === "rodeo" ? .76 : m.axis === "flatspin" ? .92 : 0;
+    const tilt = m.axis === "cork" ? 1.18 : m.axis === "rodeo" ? .76 : 0;
     k.axisTilt = a.dir * tilt * Math.sin(Math.PI * rotate);
-    if (m.axis === "flatspin") k.flip += a.dir * 0.55 * Math.sin(Math.PI * rotate);
     return m;
   }
   function landed(fell) {
     if (fell) { reset(); return; }
     if (active && k.moveT >= .9) {
       k.styleLand = 1;
-      k.stylePress = active.move.hold ? (active.move.id === "layback-360" ? 1 : -1) : 0;
+      k.stylePress = active.move.hold ? -1 : 0;
     }
     if (active || (queued && queuedInAir)) cancel();
     k.axis = ""; k.axisTilt = k.styleLoad = 0;

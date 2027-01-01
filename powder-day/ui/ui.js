@@ -5,7 +5,7 @@ import { h, bin } from "./parts/dom.js";
 import { openSheet } from "./parts/sheet.js";
 import { titleView } from "./views/title.js";
 import { lodgeView, inspectPanel } from "./views/lodge.js";
-import { villageView, signpostMenu } from "./views/village.js";
+import { villageView, gameMenu } from "./views/village.js";
 import { hudView } from "./views/hud.js";
 import { tourPanel } from "./views/tour.js";
 import { summitView } from "./views/summit.js";
@@ -28,7 +28,7 @@ const VIEWS = {
   top: ["summit", summitView], gate: ["hut", hutView], run: ["run", hudView], finish: ["finish", finishView]
 };
 const PANELS = { tour: tourPanel, inspect: inspectPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel, square: squarePanel,
-  signpost: (ctx) => ({ label: "Village Signpost", small: true, el: signpostMenu(ctx) }) };
+  signpost: gameMenu };
 const PLACES = ["lodge", "shelf", "story", "square"]; // village places that open a panel when the camera arrives
 
 export function mountUI(root, game, { content, safety, save, picture = null, flags = {} }) {
@@ -93,7 +93,20 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
     const riding = state.phase === "run" && !state.hike && !state.paused && !state.frozen;
     if (riding || e.detail !== 0) b.blur();
   }, true);
-  const menuBtn = h("button.tab.tab--menu", { type: "button", "aria-label": "Signpost Menu", onclick: () => ctx.open("signpost") }, "Menu");
+  function openMenu() {
+    const visit = name => {
+      panels.find(p => p.name === "signpost")?.close(true, "visit");
+      ctx.open(name, { onClosed: reason => { if (reason !== "phase") openMenu(); } });
+    };
+    ctx.open("signpost", { visit, onClosed: reason => {
+      if (reason !== "visit" && reason !== "phase" && state.paused) game.act("pause", { on: false });
+    } });
+  }
+  const menuBtn = h("button.tab.tab--menu", { type: "button", "aria-label": "Game Menu", onclick: () => {
+    if (state.frozen) game.act("freeze", { on: false });
+    if (["run", "lift"].includes(state.phase)) game.act("pause", { on: true });
+    else openMenu();
+  } }, "Menu");
   const paintMenu = () => { menuBtn.hidden = ["loading", "title", "creator"].includes(state.phase); };
   paintMenu();
   el.append(menuBtn);
@@ -134,9 +147,8 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
   undo.add(game.on("pause", ({ paused }) => {
     if (!ready) return;
     if (paused) panels.find(p => p.name === "tour")?.close(true, "pause");
-    const up = panels.find((p) => p.name === "settings");
-    if (paused && !up) ctx.open("settings", { paused: true, onClosed: () => { if (state.paused) game.act("pause", { on: false }); } });
-    else if (!paused && up) up.close();
+    if (paused) openMenu();
+    else ctx.closeAll();
   }));
 
   function arrive(place) {
@@ -159,7 +171,7 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
     if (state.phase !== "run" && state.phase !== "lift") return;
     const p = e.key === "p" || e.key === "P", esc = e.key === "Escape", f = (e.key === "f" || e.key === "F") && state.phase === "run";
     if (!p && !esc && !f) return;
-    if (panels.length && esc) return; // the panel handles its own Escape
+    if (panels.length && (esc || panels.at(-1).name !== "signpost")) return; // the panel handles its own Escape
     if (f && panels.length) return;
     e.preventDefault();
     if (state.frozen || f) game.act("freeze", { on: !state.frozen });
@@ -173,7 +185,7 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
     ready = true;
     show(state.phase);
     if (state.phase === "base" && state.place && state.place !== "plaza") arrive(state.place);
-    if (state.paused) ctx.open("settings", { paused: true, onClosed: () => { if (state.paused) game.act("pause", { on: false }); } });
+    if (state.paused) openMenu();
   });
 
   return {

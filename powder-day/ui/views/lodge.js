@@ -9,16 +9,6 @@ const friends = [
 ];
 const button = (label, onclick, cls = "lop-btn") => h("button." + cls, { type: "button", onclick }, label);
 
-function siteDrawer(ctx) {
-  const box = h("nav.site-quick-drawer", { "aria-label": "Love of Powder Website", hidden: true },
-    button("Films", () => { box.hidden = true; ctx.open("lodge"); }, "site-quick-btn"),
-    button("Shot-Glass Sill", () => { box.hidden = true; ctx.open("shelf"); }, "site-quick-btn"),
-    button("Our Story", () => { box.hidden = true; ctx.open("story"); }, "site-quick-btn"),
-    button("Snow & Board", () => { box.hidden = true; ctx.open("board"); }, "site-quick-btn"),
-    button("Close", () => { box.hidden = true; }, "site-quick-btn.site-quick-close"));
-  return box;
-}
-
 function thumbstick(game) {
   const grip = h("span"), pad = h("div.walk-pad", { "aria-hidden": "true" }, grip);
   let pointer = null;
@@ -63,13 +53,6 @@ export function lodgeView(ctx, { phase }) {
   talk.setAttribute("aria-expanded", "false");
 
   const openGear = () => indoor ? ctx.open("square", { swap: true }) : game.act("gear");
-  const siteBox = siteDrawer(ctx);
-  const siteBtn = button("Love of Powder Site", () => {
-    siteBox.hidden = !siteBox.hidden;
-    siteBtn.setAttribute("aria-expanded", String(!siteBox.hidden));
-  }, "tab.tab--site");
-  siteBtn.setAttribute("aria-expanded", "false");
-
   const welcome = h("div.welcome-card", { hidden: indoor || !state.welcome },
     h("h2.lop-sign", null, "Welcome to Powder Day"),
     h("p", null, "You are at the outdoor Ski and Snowboard Rack. Choose a rider, or play as a guest."),
@@ -83,12 +66,9 @@ export function lodgeView(ctx, { phase }) {
   const el = h("section.walk-view", { "aria-label": heading.textContent },
     h("header.walk-head", null, heading, status),
     h("div.walk-tools", null,
-      siteBtn,
-      button("Rider Gear", openGear, "tab"),
+      button("Customize Rider", openGear, "tab"),
       indoor ? null : clipBtn,
-      button("Village Signpost", () => game.act("village"), "tab"),
       h("button.tab", { type: "button", "aria-label": "Settings", onclick: () => ctx.open("settings") }, symbol("dial"))),
-    siteBox,
     welcome, leftQuick, prompt, thumbstick(game),
     h("div.walk-bottom", null,
       h("p.walk-hint", null, "WASD to walk   ·   Drag or ← → to look   ·   E to interact"),
@@ -107,8 +87,6 @@ export function lodgeView(ctx, { phase }) {
     if (!id) return;
     people.hidden = true;
     talk.setAttribute("aria-expanded", "false");
-    siteBox.hidden = true;
-    siteBtn.setAttribute("aria-expanded", "false");
     ctx.open("inspect", { id, onClosed: reason => {
       if (reason !== "phase" && state.phase === phase && state.inspect === id) game.act("back");
     } });

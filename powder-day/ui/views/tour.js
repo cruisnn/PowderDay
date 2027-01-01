@@ -14,8 +14,8 @@ export function tourPanel(ctx, { hud }) {
       : "Steer with A and D or the left and right arrows. Hold up to tuck for speed or down to brake."],
     ["jump", ".pad--pop", "Jump off the lip", "Hold " + (touch ? "Jump" : "Space") + " to crouch. Release at the edge of the jump. A longer crouch gives you more height."],
     ["tricks", ".pads-steer, .pad--tuck, .pad--brake, .pad--pop", "Spin, flip and grab", touch
-      ? "Steer in the air to spin. Tuck or Brake flips you. Hold Jump to grab, then let go before you land."
-      : "In the air, use left or right to spin and up or down to flip. Hold G to grab. Release before landing."],
+      ? "Steer to spin. In the air, press Tuck or Brake again to pitch. Hold longer to rotate faster. Hold Jump to grab, then let go before you land."
+      : "Pop straight for a slow spin, tuck with W for more speed or wind up with W + A/D. In the air, blend A/D with a fresh W/S press. Hold G to grab."],
     ["mouse", ".ride-grab", "Choose a grab", "Drag with the left mouse button to steer or click to jump. Scroll to pick a grab, then hold the right button in the air. " +
       (touch ? "On touch, open Ride and tap the grab name." : "Z and X also cycle through grabs.")],
     ["freestyle", ".ride-tricks", "Choose a trick", touch
@@ -29,7 +29,7 @@ export function tourPanel(ctx, { hud }) {
   if (park) steps.push(
     ["rail", ".pad--pop", "Jump onto a rail", "Aim down the middle. " + (touch ? "Tap Jump" : "Click or release Space") + " just before the short blue line. Steer on the rail to turn sideways. Keep turning or hold Brake as you pop off for a spin or backflip. Ease off to land."],
     ...(!touch ? [["axis", ".ride-tricks", "Tilt a spin", "Spin with A or D. Before grabbing, add Q or E to bank a cork, W to dive into a misty or S to roll into a rodeo."]] : []),
-    ["edge", ".pads-steer", "Land your first spin", "Carve up the jump, then ease off. Once airborne, steer briefly for a 180 or hold longer for a 360. Release to line up the landing."],
+    ["edge", ".pads-steer", "Land your first spin", "Hold to build rotation. Release just before you line up. Land on an edge to carve away. Too far sideways and you catch an edge."],
     ["lines", ".ride-lines", "Choose a park line", routeKeys + ". On a phone, tap Ride to see the lines. Steer to leave a guide and ride free."]);
 
   let index = 0;

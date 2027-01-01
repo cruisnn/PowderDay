@@ -60,7 +60,7 @@ export function createGame(world, { save, testMode = false, talk = [], calm = ()
   const g = (x, z) => { const h = world.groundAt(x, z); return Number.isFinite(h) ? h : 0; };
   const state = {
     camera: "chase", lens: true, ticket: true, line: "", grabIndex: 0,
-    specialId: "butter-180", armed: "", move: "", loose: false,
+    specialId: movesFor()[0].id, armed: "", move: "", loose: false,
     phase: "loading", testMode, lighting: "day", inspect: null, walk: null, loaded: 0, place: "plaza", run: null, gate: "locked",
     welcome: false, readyPlay: false, gearParked: true, hike: false, carry: false,
     speed: 0, alt: BASE_ALT, drop: 0, time: 0, progress: 0, air: false, score: 0, paused: false, frozen: false,
@@ -808,7 +808,7 @@ export function createGame(world, { save, testMode = false, talk = [], calm = ()
       if (c === "h" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !typing(e) && !dialogOpen()) { e.preventDefault(); acts.clean(); return; }
       flyKey(e); return;
     }
-    if (riding() && !typing(e) && !e.ctrlKey && !e.altKey && !e.metaKey && "zx12340cvhgtb[]".includes(c) && c.length === 1) {
+    if (riding() && !typing(e) && !e.ctrlKey && !e.altKey && !e.metaKey && "zx12340cvhgt[]".includes(c) && c.length === 1) {
       e.preventDefault();
       if (e.repeat) return;
       if (c === "z" || c === "x") acts.cycle({ dir: c === "z" ? -1 : 1 });

@@ -1,3 +1,4 @@
+import { landingName } from "../../js/names.js";
 // 7.4 The chairlift ride and the run. The ticket is now clipped to your jacket: small, solid and easy to read
 // over bright snow. Ten times a second it changes text and moves one marker, and nothing else.
 import { h, liveText, num, ja, clock } from "../parts/dom.js";
@@ -92,10 +93,12 @@ export function hudView(ctx, { phase }) {
       note.classList.remove("is-up");
     }));
     // On the course the judges call what you did and what it was worth. Everywhere else a long air gets its time.
-    off.push(game.on("trick", ({ name, pts, fell, kind, half, move }) => {
+    off.push(game.on("trick", ({ name, pts, fell, kind, half, move, landing }) => {
       if (!name || fell) return;
+      const finish = landingName(landing);
+      if (finish) name += " \u00b7 " + finish;
       if (pts > 0) shout(name, "+" + (park ? pts.toFixed(1) : num(pts)));
-      else if (park && (move || kind === "butter" && half)) shout(name);      // the judges only mark the sections, but you still did it
+      else if (landing === "save" || park && (move || kind === "butter" && half)) shout(name);      // the judges only mark the sections, but you still did it
     }));
     if (!park) {
       off.push(game.on("near", ({ tight, pts }) => tight ? shout("Tight Line", pts ? "+" + num(pts) : "") : shout("Close one")));
@@ -105,7 +108,7 @@ export function hudView(ctx, { phase }) {
     }
     let lostNow = 0;
     off.push(game.on("bump", ({ kind }) => { shout({ tree: "That was a tree.", rock: "That was a rock.", cliff: "That was a rock.", fence: "That was the fence.", edge: "Caught an edge.", fall: "Up you get." }[kind] || "Up you get.", lostNow ? "lost " + num(lostNow) : ""); lostNow = 0; }));
-    const again = h("button.tab.tab--again", { type: "button", "aria-label": "Start this run again", onclick: () => game.act("again") }, symbol("again"));
+    const again = h("button.tab.tab--again", { type: "button", "aria-label": "Restart Run", onclick: () => game.act("again") }, symbol("again"));
     const tour = h("button.tab.tab--tour", {
       type: "button", "aria-haspopup": "dialog", "aria-keyshortcuts": "?", title: "How to Play (?)",
       onclick: () => ctx.open("tour", { hud: el, onClosed: reason => {
@@ -215,8 +218,7 @@ function rideTools(ctx, off, ticket) {
   return tools;
 }
 
-// Opening a native dialog holds the run. Close before dispatching a choice
-// so the same input guard that protects menus will accept it.
+// Keep the tray live so a rider can change moves on approach.
 function moveTools(ctx, off) {
   const { game } = ctx, s = game.state;
   const kit = () => game.S?.kit || ctx.save?.data?.rider || {};

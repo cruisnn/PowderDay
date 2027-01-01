@@ -31,11 +31,11 @@ export function changedGrind(t) {
 export function landedMove(t, ride = t.ride) {
   if (t.fell || !t.move || t.kind !== "air") return null;
   const m = moveFor(ride, t.move, t.poles);
-  if (m.id !== t.move || (m.flip && (t.flip || 0) * m.flip < 1)) return null;
+  if (m.id !== t.move || Math.abs(t.half || 0) < m.half) return null;
   if (t.out && !t.knuckle && (!SLIDES[t.grind] || planted(m))) return null;
   if (m.knuckle && !t.knuckle) return null;
-  if (Math.abs(t.half || 0) < m.half || (m.flip && (t.flip || 0) * m.flip < 1) || (m.axis && t.axis && t.axis !== m.axis && m.axis !== "flatspin")) return null;
-  if (m.axis === "flatspin" && t.axis && t.axis !== "flatspin" && t.axis !== "flat") return null;
+  if (m.flip && (t.flip || 0) * Math.sign(m.flip) < Math.abs(m.flip)) return null;
+  if (m.axis && t.axis && t.axis !== m.axis) return null;
   return m;
 }
 
@@ -94,3 +94,8 @@ export function slideName(t, ride = "ski", goofy = false) {
 // t: { nose, half, sw }
 export const butterName = (t) => (t.sw ? "Switch " : "") + (t.nose ? "Nose" : "Tail") + " Butter" + (t.half ? " " + Math.abs(t.half) * 180 : "");
 export const nameOf = (t, ride, goofy) => t.kind === "slide" ? slideName(t, ride, goofy) : t.kind === "butter" ? butterName(t) : airName(t, ride, goofy);
+
+// Keep the scoring key independent of the way the rider rode out.
+export function landingName(landing) {
+  return landing === "save" ? "Pivot save" : landing === "carve" ? "On edge" : "";
+}

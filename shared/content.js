@@ -45,7 +45,7 @@ export const DAILY_REPORT = {
 };
 
 // Films by Blaize Kelly. Always credited "Filmed by Blaize Kelly". The player loads only when someone presses play.
-export const FILM_KINDS = { all: "All films", movies: "Full films", storm: "Storm days", trees: "Tree runs", backcountry: "Backcountry" };
+export const FILM_KINDS = { all: "All Films", movies: "Full Films", storm: "Storm Days", trees: "Tree Runs", backcountry: "Backcountry" };
 export const FILMS = [
   ["2_Iuedf7pn8", "UTSUROI - A Hokkaido Winter (Full Ski Film)", "55:35", "Hokkaido, Japan", "movies"],
   ["2qT3k-gRvTk", "Japan Has THIS Much Snow Already?!", "16:55", "Asahidake, Hokkaido", "storm"],
@@ -113,16 +113,27 @@ export const BEYOND_THE_ROPES = "Going beyond the ropes? Check the avalanche for
 
 // The family trophy. Every trip, one shot glass, chosen because it matches the place.
 export const TROPHY = {
-  ask: "What's your trophy?",
+  ask: "Trophies",
   story: [
-    "Every trip, we bring home one shot glass.",
-    "The one that matches the place and tells its story.",
-    "There's a long line of them at home now."
+    "Love of Powder keeps a family tradition: after a ski trip, we bring home one shot glass that matches the place.",
+    "Each glass is a small trophy for a mountain you have skied.",
+    "Browse the 29 resorts, tick the ones you have ridden, and watch your trophy shelf grow."
   ],
-  invite: "Tick the mountains you've skied and start your own shelf.",
-  empty: "Not yet. One day.",
+  invite: "Tick a mountain you have skied. Your shelf is saved in this browser.",
+  empty: "Not on your shelf yet.",
   home: { id: "home", name: "Powder Day", where: "The mountain in this game", note: "Earned at the gate, one stamp at a time." },
   draft: true
+};
+
+// Upcoming gear. Keep this quiet until there is something real to sell.
+export const MERCH = {
+  lead: "Love of Powder gear is coming later. This page is a quiet preview, not a shop.",
+  note: "Nothing is for sale yet. When merch is ready, it will stay simple and useful.",
+  tees: [
+    ["I Love Powder", "The classic tee, earned by completing runs and goals in Powder Day."],
+    ["I Completed Avalanche Training", "A commemorative tee for finishing avalanche training in Powder Day."],
+    ["I Dropped In", "A commemorative tee for dropping in on the mountain in Powder Day."]
+  ]
 };
 
 // Words you see on signs at a Japanese ski hill. Used as small labels beside the English, never on their own.

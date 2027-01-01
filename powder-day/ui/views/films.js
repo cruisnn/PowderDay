@@ -1,5 +1,5 @@
-// 7.9 The lodge films theater. Featured 16:9 film hero card at top, clean category filters,
-// official channels strip, and a direct bridge back into the 3D mountain.
+// 7.9 Films. Featured 16:9 film hero card at top, clean category filters,
+// official channels strip, and a direct bridge back into Powder Day.
 import { h, num } from "../parts/dom.js";
 import { symbol } from "../parts/symbols.js";
 import { pin, snowCap } from "../parts/things.js";
@@ -29,8 +29,8 @@ export function thumb(film, cls, small = false) {
 
 export function officialChannels(content) {
   const { LINKS } = content;
-  const order = ["instagram", "youtube", "linktree"].filter((k) => LINKS[k]);
-  return h("nav.channels-strip", { "aria-label": "Official channels" },
+  const order = ["instagram", "facebook", "threads"].filter((k) => LINKS[k]);
+  return h("nav.channels-strip", { "aria-label": "Love of Powder channels" },
     order.map((k) => h("a.channel-pill", {
       href: LINKS[k].url,
       target: "_blank",
@@ -42,7 +42,7 @@ export function officialChannels(content) {
 }
 
 export function filmsPanel(ctx, { filmId } = {}) {
-  const { content, game } = ctx, view = { label: "The lodge: films" };
+  const { content, game } = ctx, view = { label: "Films" };
   const all = content.FILMS.map((f, i) => ({ ...f, tone: TONES[i % TONES.length] }));
   let filter = "all", now = all.find(f => f.id === filmId) || all[0], list = all;
 
@@ -77,7 +77,7 @@ export function filmsPanel(ctx, { filmId } = {}) {
         h("span.reel-play-mark", null, symbol("play")),
         h("span.reel-play-word.lop-sign", null, "Play")));
     bill.replaceChildren(
-      h("span.reel-badge", null, "Featured film"),
+      h("span.reel-badge", null, "Featured Film"),
       h("h3.reel-title", null, f.title),
       h("dl.reel-facts", null,
         h("div", null, h("dt", null, "Length"), h("dd.lop-num", null, f.length)),
@@ -85,7 +85,7 @@ export function filmsPanel(ctx, { filmId } = {}) {
       h("p.reel-credit", null, f.credit),
       h("div.reel-actions", null,
         h("a.lop-link.reel-out", { href: f.url, target: "_blank", rel: "noopener noreferrer" }, "Watch on YouTube", h("span.lop-sr", null, " (opens in a new tab)")),
-        h("button.lop-btn.reel-ride-btn", { type: "button", onclick: dropIntoMountain }, "Drop into the 3D mountain ->")));
+        h("button.lop-btn.reel-ride-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")));
     if (!quiet) {
       reel.classList.remove("is-new");
       void reel.offsetWidth;
@@ -149,12 +149,12 @@ export function filmsPanel(ctx, { filmId } = {}) {
   pinUp(now, true);
   view.el = h("div.lodge", null,
     h("header.panel-top", null,
-      firstHeading("h2", "lop-title", "Blaize Kelly Films"),
-      h("p.panel-note", null, all[0].credit + " · Cinema theater"),
+      firstHeading("h2", "lop-title", "Films"),
+      h("p.panel-note", null, "Blaize Kelly is the featured family filmmaker. Love of Powder is the wider powder culture brand."),
       closeButton(() => view.close())),
     h("div.films-subbar", null,
       officialChannels(content),
-      h("button.lop-btn.lop-btn--quiet.films-bridge-btn", { type: "button", onclick: dropIntoMountain }, "Drop into the 3D mountain ->")),
+      h("button.lop-btn.lop-btn--quiet.films-bridge-btn", { type: "button", onclick: dropIntoMountain }, "Play Powder Day")),
     reel,
     h("div.deck-wrap", null, tabs, deck),
     ctx.flags?.runthrough ? runThrough() : null);

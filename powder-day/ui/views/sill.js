@@ -1,5 +1,5 @@
-// 7.10 The window sill. Every trip, one shot glass.
-// Includes region filter + search, collection progress bar, 3D Lodge sync indicator, and shareable passport copy.
+// 7.10 Trophies. Every trip, one shot glass.
+// Includes region filter + search, collection progress bar, and shareable passport copy.
 import { h, draw, num, seeded } from "../parts/dom.js";
 import { symbol, STAMPS } from "../parts/symbols.js";
 import { inkStamp, stampSlots, tickStamp } from "../parts/things.js";
@@ -50,7 +50,7 @@ export function sillPanel(ctx) {
       h("p.swing-where", null, g.where, g.high ? h("span.swing-high", null, h("b.lop-num", null, num(g.high)), " m at the top") : null),
       h("p.swing-note", null, g.note),
       home ? h("p.swing-state", null, save.stampCount() + " of 5 stamps") : h("p.swing-state", null, has ? "On your shelf." : T.empty),
-      has ? inkStamp({ big: home ? "Gate" : "Skied", ring: "Love of Powder    Powder Day    ", seed: g.id, cls: "swing-ink" }) : null].filter(Boolean));
+      has ? inkStamp({ big: home ? "Gate" : "Skied", ring: "Love of Powder    Trophies    ", seed: g.id, cls: "swing-ink" }) : null].filter(Boolean));
     for (const b of line.querySelectorAll?.(".glass") || []) b.classList.toggle("is-told", b.dataset.id === g.id);
   };
 
@@ -102,7 +102,7 @@ export function sillPanel(ctx) {
   const groups = Object.entries(content.REGIONS).map(([k, name]) => ({ k, name, list: inRegion(k).map(glass) })).filter((g) => g.list.length);
   const every = [homeGlass, ...groups.flatMap((g) => g.list)];
   const tally = (k) => { const l = inRegion(k); return l.filter((r) => save.hasGlass(r.id)).length + " of " + l.length; };
-  const emptyNote = h("p.sill-empty", { hidden: true }, "No shot glasses match this filter yet.");
+  const emptyNote = h("p.sill-empty", { hidden: true }, "No trophies match this filter yet.");
 
   const groupEls = groups.map((g) => {
     g.count = h("span.lop-num", null, tally(g.k));
@@ -113,7 +113,7 @@ export function sillPanel(ctx) {
     return ul;
   });
 
-  const line = h("div.line-scroll", { role: "toolbar", "aria-label": "Shot glasses. Left and right to move, Enter to tick one." },
+  const line = h("div.line-scroll", { role: "toolbar", "aria-label": "Trophies. Left and right to move, Enter to tick one." },
     homeGroup,
     groupEls,
     emptyNote);
@@ -174,8 +174,8 @@ export function sillPanel(ctx) {
 
   const searchInput = h("input.sill-search", {
     type: "search",
-    placeholder: "Search resorts or countries...",
-    "aria-label": "Search shot glasses",
+    placeholder: "Search resorts or countries",
+    "aria-label": "Search trophies",
     oninput: (e) => {
       searchText = (e.target.value || "").trim().toLowerCase();
       applyFilter();
@@ -272,7 +272,7 @@ export function sillPanel(ctx) {
   const progressFill = h("span.sill-progress-fill");
   const progressTrack = h("div.sill-progress", {
     role: "progressbar",
-    "aria-label": "Resort shot glass collection progress",
+    "aria-label": "Trophy shelf progress",
     "aria-valuemin": 0,
     "aria-valuemax": total,
     "aria-valuenow": 0
@@ -305,18 +305,18 @@ export function sillPanel(ctx) {
 
   view.el = h("div.sill", null, night(),
     h("header.sill-words", null,
-      h("div.sill-top-badges", null, h("span.hub-sync-pill", null, "Synced with the 3D Lodge")),
-      firstHeading("h2", "lop-title", T.ask),
+      h("p.sill-kicker", null, "Love of Powder"),
+      firstHeading("h2", "lop-title", "Trophies"),
       h("div.sill-story", null, T.story.map((s) => h("p", null, s))),
       h("p.sill-invite", null, T.invite)),
     closeButton(() => view.close(), "Close", "close--dark"),
     h("div.sill-count", null,
-      h("p", null, tallyBig, h("span", null, " on the sill")),
+      h("p", null, tallyBig, h("span", null, " on your shelf")),
       progressTrack,
       h("div.sill-passport-bar", null, copyBtn, copyStatus)),
     shelf,
     tag,
-    h("div.regions", { role: "group", "aria-label": "Filter shot glasses" },
+    h("div.regions", { role: "group", "aria-label": "Filter trophies" },
       back,
       h("div.sill-filter-bar", null, filterBtns, searchInput),
       on));
@@ -326,7 +326,7 @@ export function sillPanel(ctx) {
   const show = (m) => {
     pics = m; arts.forEach((a) => a.fill());
     if (m.sill) { shelf.classList.add("has-pic"); shelf.style?.setProperty?.("--sill-pic", `url("${ctx.glasses(m.sill)}")`); }
-    if (!m.room) return;
+    if (!m.room || ctx.site) return;
     lodge = m;
     const [w, t] = Array.isArray(m.roomSize) && m.roomSize[1] > 0 ? m.roomSize : [2400, 1000];
     room.style?.setProperty?.("--room-pic", `url("${ctx.glasses(m.room)}")`);

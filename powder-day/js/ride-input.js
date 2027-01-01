@@ -75,3 +75,11 @@ export function rideMouse(canvas, { riding, frozen, freeze, cycle, cycleMove, po
     }
   };
 }
+
+// The approach sets the available rate. Pitch and yaw use the same preparation.
+export function takeoffRates(tuck, steer) {
+  return !tuck ? slow : Math.abs(steer) < .55 ? tucked : wound;
+}
+const slow = { yaw: 5.6, pitch: 8.6 };
+const tucked = { yaw: 7.9, pitch: 10 };
+const wound = { yaw: 11.8, pitch: 12.5 };

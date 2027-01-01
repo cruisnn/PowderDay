@@ -648,6 +648,9 @@ export function createBody() {
       }
       if (loose_ > 0.02) {      // that nearly went: arms going round, everything else trying to stay over the feet
         const w = loose_ * (1 - 0.6 * press), a = t * 13;
+        // Counter-rotate over the planted edge as the tails skid back in line.
+        const pivot = clamp((k.twist || 0) / RAD, -45, 45) * w;
+        o[6] -= pivot * .45; o[9] -= pivot * .7; o[12] -= pivot;
         if (!board) shoulders(o);
         o[4] += Math.sin(t * 9) * 7 * w; o[7] += Math.sin(t * 9 + 0.6) * 10 * w; o[10] += Math.sin(t * 9 + 1.2) * 12 * w; o[2] -= 0.05 * w;
         for (const j of [0, 1]) { const s = j ? -1 : 1; hand(o, board, j, 0.38, Math.sin(a * s) * 0.2, 0.08 + Math.cos(a + j) * 0.22, w * 0.85); }
@@ -787,7 +790,7 @@ export function createBody() {
       // Passing control between a hand-flown rotation and a special must
       // not right the entire rig in one frame. Let the bank follow through.
       const target = k.air && authoredAxis ? (k.axisTilt || 0) : .60 * corkMix * level;
-      tilt = tilt === null || !k.air ? target : tilt + clamp(target - tilt, -dt*6.6, dt*6.6);
+      tilt = tilt === null ? target : tilt + clamp(target - tilt, -dt*6.6, dt*6.6);
       const pivotHop = k.steel ? (k.swapLift || 0)*.095 : 0;
       root.makeTranslation(0, pivot + pivotHop + (down ? Math.sin(Math.PI * Math.min(1, tum * 1.3)) * 0.12 : 0), 0)
         .multiply(t2.makeRotationY(yaw)).multiply(t1.makeRotationZ(tilt))

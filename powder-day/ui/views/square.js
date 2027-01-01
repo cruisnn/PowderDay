@@ -200,11 +200,12 @@ function wardrobe(ctx, preview) {
   const { game, save, content: { KIT: K } } = ctx;
   const colours = Object.fromEntries(K.colours.map(([id, , hex]) => [id, hex]));
   const prints = new Map();
-  const kit = save.data.rider, heading = firstHeading("h2", "lop-small-title", "Create your rider");
-  const view = { label: "Create your rider", focus: () => heading.focus() };
+  const label = creator ? "Create your rider" : "Customize Rider";
+  const kit = save.data.rider, heading = firstHeading("h2", "lop-small-title", label);
+  const view = { label, focus: () => heading.focus() };
   const summary = h("div.gear-summary", { role: "status", "aria-live": "polite", "aria-label": "Active rider setup" });
   const fields = h("div.gear-fields", { role: "tabpanel", tabindex: "0" });
-  const tabs = h("div.gear-tabs", { role: "tablist", "aria-label": "Customise rider" });
+  const tabs = h("div.gear-tabs", { role: "tablist", "aria-label": "Customize Rider" });
   const warning = helmetWarning(value => change("head", value));
   let page = 0;
 

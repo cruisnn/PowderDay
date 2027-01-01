@@ -49,39 +49,34 @@ const onDeck = p => {
 };
 const roomObstacles = [[.8, 4.1, 1.03], [-.79, -2.26, 1.53], ...locals.map(([,x,z]) => [x,z,.56]),
   ...chairs.map(({ x,z }) => [x,z,.74])];
-// Capsules follow the long axis of each prop, with space for shoulders at the ends.
+// Half lengths and radii follow the solid parts above the snow. Add the
+// walker's shoulders once. Carried poles never extend the collision shape.
+const SHOULDERS = .25;
 const solids = [
-  [inward(0,0), 0, 1.32], ...benches.map(b => [b, 1.12, .61]),
-  [rack, 1.16, .97], [notice, 1.14, .69],
-  ...[-3.88, -1.32].map(x => [localPoint(from(LODGE,x,6.01)), 0, .39]),
-  [localPoint(from(LODGE,6.2,6.1)), 0, 1.56],
-  [localPoint(from(LODGE,-6.8,5.9)), 0, .95],
-  [localPoint(from(LODGE,1.8,6.1)), 0, .95]
+  [inward(0,0), 0, .97], ...benches.map(b => [b, 1.05, .28]),
+  [{ ...from(rack,0,.12), yaw: rack.yaw }, 1.08, .41], [notice, 1, .32],
+  ...[-3.88, -1.32].map(x => [localPoint(from(LODGE,x,6.01)), 0, .14]),
+  [localPoint(from(LODGE,6.2,6.1)), 0, .63],
+  [localPoint(from(LODGE,-6.8,5.9)), 0, .53],
+  [localPoint(from(LODGE,1.8,6.1)), 0, .31]
 ];
-// Slide smoothly along the tangent of any circle/capsule or wall boundary so corners never snag.
-function slideCircle(p, cx, cz, r, vx = 0, vz = 0) {
+// Project back onto the surface. The proposed step already includes the
+// tangential displacement, so adding it again would depend on frame rate.
+function slideCircle(p, cx, cz, r) {
   const dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz);
   if (d >= r) return false;
   const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
   p.x = cx + nx * r;
   p.z = cz + nz * r;
-  const vn = vx * nx + vz * nz;
-  if (vn < 0) {
-    // Keep tangential momentum along the surface without losing smooth glide.
-    p.x += (vx - vn * nx) * 0.012;
-    p.z += (vz - vn * nz) * 0.012;
-  }
-  return true;
 }
 
-export function constrain(p, indoor, vel) {
-  const vx = vel?.x || 0, vz = vel?.z || 0;
+export function constrain(p, indoor) {
   if (indoor) {
     for (let iter = 0; iter < 2; iter++) {
       p.x = clamp(p.x, -3.45, 3.35);
       p.z = clamp(p.z, -3.95, 3.95);
       for (const [x, z, r] of roomObstacles) {
-        slideCircle(p, x, z, r, vx, vz);
+        slideCircle(p, x, z, r);
       }
     }
     return;
@@ -89,10 +84,11 @@ export function constrain(p, indoor, vel) {
   for (let iter = 0; iter < 2; iter++) {
     const radius = Math.hypot(p.x, p.z);
     if (radius > 17) { p.x *= 17 / radius; p.z *= 17 / radius; }
-    for (const [obj, half, r] of solids) {
+    for (const [obj, half, radius] of solids) {
+      const r = radius + SHOULDERS;
       if (Math.hypot(p.x - obj.x, p.z - obj.z) >= half + r) continue;
       const c = half ? from(obj, clamp(relative(obj, p).x, -half, half), 0) : obj;
-      slideCircle(p, c.x, c.z, r, vx, vz);
+      slideCircle(p, c.x, c.z, r);
     }
     const q = relative(lodgeBase, p);
     if (Math.abs(q.x) < 7.95 && q.z < 5.45) {
@@ -100,10 +96,8 @@ export function constrain(p, indoor, vel) {
       else q.z = 5.45;
       Object.assign(p, from(lodgeBase, q.x, q.z));
     }
-    if (p.x < station.x + 7.3 && p.z < station.z + 3.5) {
-      if (p.x - station.x > p.z - station.z + 3.8) p.x = station.x + 7.3;
-      else p.z = station.z + 3.5;
-    }
+    // The lift posts are outside the 17 m walk circle. Its interaction
+    // point is inside on open snow and must stay reachable from either side.
   }
 }
 
@@ -543,7 +537,7 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
     const px = w.x, pz = w.z;
     w.x += vx * dt; w.z += vz * dt;
     if (!mountain) {
-      constrain(w, indoor, { x: vx, z: vz });
+      constrain(w, indoor);
       // Remove only the blocked normal component of velocity so diagonal wall slides stay buttery smooth.
       const movedX = w.x - px, movedZ = w.z - pz;
       const wantStep = Math.hypot(vx * dt, vz * dt);

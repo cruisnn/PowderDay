@@ -1,124 +1,41 @@
-// 7.8 The noticeboard outside the lodge. Visual Daily Snow Report grid, interactive mini trail sign maker,
-// official channels strip, credit rules, and the rope.
+// Contact Us for the website, and the same panel when Powder Day opens the old board slot.
+// Love of Powder channels stay distinct from featured filmmaker Blaize Kelly.
 import { h } from "../parts/dom.js";
 import { symbol } from "../parts/symbols.js";
-import { pin, snowCap } from "../parts/things.js";
 import { closeButton, firstHeading } from "../parts/sheet.js";
-import { officialChannels } from "./films.js";
-
-export const SIGN_DIFFICULTIES = [
-  ["green", "Green", "Easy"],
-  ["blue", "Blue", "Intermediate"],
-  ["black", "Black", "Advanced"],
-  ["double-black", "Double-Black", "Expert"]
-];
 
 export const linkList = (content) => h("ul.links-list", { role: "list" }, Object.values(content.LINKS).map((l) => h("li", null,
   h("a.link-strip", { href: l.url, target: "_blank", rel: "noopener noreferrer" },
     h("span.link-name.lop-sign", null, l.label), h("span.link-handle", null, l.handle), h("span.link-note", null, l.note), symbol("out"), h("span.lop-sr", null, "(opens in a new tab)")))));
 
-function trailBadge(level) {
-  if (level === "green") return h("span.trail-mark.trail-mark--green", { "aria-hidden": "true" });
-  if (level === "blue") return h("span.trail-mark.trail-mark--blue", { "aria-hidden": "true" });
-  if (level === "black") return h("span.trail-mark.trail-mark--black", { "aria-hidden": "true" });
-  return h("span.trail-mark.trail-mark--double", { "aria-hidden": "true" },
-    h("span.trail-diamond"),
-    h("span.trail-diamond"));
-}
-
-function trailSignMaker() {
-  let runName = "Powder Bowl";
-  let difficulty = "blue";
-
-  const previewBadge = h("span.tsm-preview-badge");
-  const previewTitle = h("strong.tsm-preview-name.lop-sign", null, runName);
-  const previewLevel = h("span.tsm-preview-level", null, "Blue · Intermediate");
-  const preview = h("div.tsm-preview", { "data-level": difficulty, "aria-live": "polite" },
-    previewBadge,
-    h("div.tsm-preview-words", null, previewTitle, previewLevel),
-    h("span.tsm-preview-brand", null, "Love of Powder"));
-
-  const nameInput = h("input.tsm-input", {
-    type: "text",
-    value: runName,
-    maxlength: 28,
-    placeholder: "Type a run name...",
-    "aria-label": "Trail sign run name",
-    oninput: (e) => {
-      runName = (e.target.value || "").trim() || "Powder Bowl";
-      paint();
-    }
-  });
-
-  const levelButtons = SIGN_DIFFICULTIES.map(([id, label]) =>
-    h("button.tsm-level-btn", {
-      type: "button",
-      "data-level-btn": id,
-      "aria-pressed": String(id === difficulty),
-      onclick: () => {
-        difficulty = id;
-        for (const btn of levelButtons) btn.setAttribute("aria-pressed", String(btn.dataset.levelBtn === id));
-        paint();
-      }
-    }, label));
-
-  function paint() {
-    const entry = SIGN_DIFFICULTIES.find(([id]) => id === difficulty) || SIGN_DIFFICULTIES[1];
-    preview.setAttribute("data-level", difficulty);
-    previewBadge.replaceChildren(trailBadge(difficulty));
-    previewTitle.textContent = runName;
-    previewLevel.textContent = entry[1] + " · " + entry[2];
-  }
-  paint();
-
-  return h("section.bill.bill--signmaker", { "aria-labelledby": "bill-signmaker" },
-    pin(),
-    h("h3.lop-small-title", { id: "bill-signmaker" }, "Preview Your Own Trail Sign"),
-    h("p.tsm-sub", null, "Type a run name and pick a difficulty to preview a Love of Powder trail sign."),
-    h("div.tsm-controls", null,
-      nameInput,
-      h("div.tsm-levels", { role: "group", "aria-label": "Trail difficulty" }, levelButtons)),
-    preview);
+function channelGroup(title, note, keys, content) {
+  return h("section.contact-card", null,
+    h("h3", null, title),
+    h("p", null, note),
+    h("ul.contact-list", { role: "list" }, keys.filter((k) => content.LINKS[k]).map((k) => {
+      const item = content.LINKS[k];
+      return h("li", null, h("a", { href: item.url, target: "_blank", rel: "noopener noreferrer" },
+        item.label, h("span", null, item.handle)));
+    })));
 }
 
 export function boardPanel(ctx) {
-  const { content } = ctx, view = { label: "The noticeboard" }, C = content.CREDIT, R = content.DAILY_REPORT;
-  const snowTiles = [
-    ["New Snow", R.newSnowCm + " cm"],
-    ["Base", R.baseCm + " cm"],
-    ["Temp", R.temperatureC + "°C"],
-    ["Wind", R.wind]
-  ];
-
-  view.el = h("div.board", null,
-    snowCap("board", { w: 900, depth: 17, sag: 12 }),
+  const { content } = ctx, view = { label: "Contact Us" }, C = content.CREDIT;
+  view.el = h("div.contact", null,
     h("header.panel-top", null,
-      h("div.board-head-group", null,
-        firstHeading("h2", "lop-title", "Snow Report & Noticeboard"),
-        h("span.hub-sync-pill", null, "Synced with the 3D Lodge")),
+      firstHeading("h2", "lop-title", "Contact Us"),
       closeButton(() => view.close())),
-    h("section.board-snow-grid", { "aria-labelledby": "board-snow-head" },
-      h("div.board-snow-head-row", null,
-        h("h3.lop-small-title", { id: "board-snow-head" }, "Daily Snow Report"),
-        h("span.board-snow-date", null, R.date + (R.sample ? " · Fictional sample" : ""))),
-      h("dl.snow-tiles", null,
-        snowTiles.map(([label, value]) =>
-          h("div.snow-tile", null,
-            h("dt", null, label),
-            h("dd.lop-num", null, value)))),
-      h("p.snow-avalanche", null, h("strong", null, "Avalanche Note: "), R.avalanche),
-      h("p.snow-slot", null, R.slot)),
-    officialChannels(content),
-    h("div.board-pins", null,
-      trailSignMaker(),
-      h("section.bill.bill--credit", { "aria-labelledby": "bill-credit" }, pin(),
-        h("h3.bill-head", { id: "bill-credit" }, C.headline),
-        h("ol.bill-rules", null, C.rules.map((r) => h("li", null, r))),
-        h("div.form-slip", null, h("p.lop-fine", null, "How a credit reads"), C.template.map((t) => h("p.form-line", null, t)))),
-      h("section.bill.bill--links", { "aria-label": "Find us" }, pin(), linkList(content)),
-      h("section.bill.bill--rope", { "aria-label": "Beyond the ropes" }, h("span.rope", { "aria-hidden": "true" }), symbol("gate"),
-        h("p", null, content.BEYOND_THE_ROPES),
-        h("button.lop-link.linkish", { type: "button", "aria-haspopup": "dialog", onclick: () => ctx.open("training") }, "Training and forecasts")),
-      h("p.sign-off", null, content.SIGN_OFF)));
+    h("p.contact-lead", null, "Love of Powder is the powder culture brand. Blaize Kelly is the featured family filmmaker. Use the matching channels below."),
+    h("div.contact-grid", null,
+      channelGroup("Love of Powder", "Official brand channels for community films, snow stories, and tagged footage.", ["instagram", "facebook", "threads"], content),
+      channelGroup("Blaize Kelly", "Featured filmmaker channels for original Hokkaido films.", ["youtube", "linktree"], content)),
+    h("section.contact-card.contact-credit", { "aria-labelledby": "contact-credit" },
+      h("h3", { id: "contact-credit" }, C.headline),
+      h("ol.contact-rules", null, C.rules.map((r) => h("li", null, r))),
+      h("p", null, "A credit reads: " + C.template.join(". ") + ".")),
+    h("section.contact-card.contact-share", { "aria-labelledby": "contact-share" },
+      h("h3", { id: "contact-share" }, "Share Footage"),
+      h("p", null, "Skiers and filmmakers can tag @loveofpowder on Instagram, Facebook, or Threads, or send a note through those channels. Include the skier or rider, who filmed it, and where it was shot. Love of Powder only shares work with permission.")),
+    h("p.sign-off", null, content.SIGN_OFF));
   return view;
 }

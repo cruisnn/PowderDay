@@ -1,5 +1,5 @@
-// 7.11 The story. Editorial magazine layout preserving Marlene's approved sentences verbatim,
-// with a milestone strip, pull-quote highlight, and direct jumps to Films and the Shot-Glass Sill.
+// 7.11 Our Story. Editorial magazine layout preserving Marlene's approved sentences verbatim,
+// with a milestone strip, pull-quote highlight, and direct jumps to Films and Trophies.
 import { h, draw } from "../parts/dom.js";
 import { closeButton, firstHeading } from "../parts/sheet.js";
 import { linkList } from "./board.js";
@@ -20,7 +20,7 @@ const MILESTONES = [
 ];
 
 export function storyPanel(ctx) {
-  const { content } = ctx, view = { label: "The story" };
+  const { content } = ctx, view = { label: "Our Story" };
   const jump = (panel) => () => {
     view.close?.(true, "switch");
     ctx.open(panel);
@@ -40,8 +40,8 @@ export function storyPanel(ctx) {
       h("blockquote.story-pullquote", null,
         h("p", null, pullQuote)),
       h("div.story-actions", null,
-        h("button.lop-btn", { type: "button", onclick: jump("lodge") }, "Watch Blaize Kelly's Films"),
-        h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: jump("shelf") }, "Open Shot-Glass Sill")),
+        h("button.lop-btn", { type: "button", onclick: jump("lodge") }, "Watch Blaize Kelly Films"),
+        h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: jump("shelf") }, "Open Trophies")),
       h("div.towers", null,
         h("span.tube", { "aria-hidden": "true" }), rope(),
         h("ol", { role: "list" }, content.STORY.map((text, i) => h("li.tower", { class: i === 0 ? "tower--first" : text.length < 70 ? "tower--short" : "" },
@@ -49,9 +49,11 @@ export function storyPanel(ctx) {
           h("p", null, text))))),
       h("footer.story-foot", null,
         h("p.story-bio", null, content.BIO),
+        h("p.story-credit", null, content.CREDIT.headline + " Love of Powder asks first, names the people and the place, and shares work only with permission."),
         h("div.story-actions", null,
           h("button.lop-btn", { type: "button", onclick: jump("lodge") }, "Explore Films"),
-          h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: jump("shelf") }, "Explore Shot-Glass Sill")),
+          h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: jump("shelf") }, "Explore Trophies"),
+          h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: jump("board") }, "Contact Us")),
         linkList(content))));
   return view;
 }
