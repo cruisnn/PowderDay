@@ -3,7 +3,10 @@
 import { h, liveText, num, ja, clock } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
 import { lanyard } from "../parts/things.js";
-import { WORD } from "../../js/hits.js";
+import { LINES } from "../../js/lines.js";
+import { GRAB_LIST, grabLabel } from "../../js/ride-input.js";
+import { movesFor, moveFor } from "../../js/moves.js";
+import { routeKeys } from "./tour.js";
 
 // what the snow under you is called, by the names course.js gives it
 const SNOW = { corduroy: "Corduroy", compacted: "Compacted", ice: "Ice", powder: "Deep Powder" };
@@ -17,6 +20,7 @@ export function hudView(ctx, { phase }) {
   const mark = h("span.line-mark", null, symbol(lift ? "chair" : "down"));
   const line = h("span.line", { "aria-hidden": "true" }, h("span.line-rail"), h("span.line-run", null, mark));
   const figure = (label, node, unit) => h("span.figure", null, h("span.figure-label", null, label), h("span.figure-value", null, node, h("i", null, unit)));
+  const timing = lift ? null : runTiming(game, off, figure, a);
 
   // The snow you are on, and a second small label while you are riding switch. On a very short screen the ticket has no room for the first one.
   const snow = lift ? null : h("span.pill.pill--surface", { style: "margin-top:.45rem" }), sw = lift ? null : h("span.pill.pill--switch.lop-sign", { hidden: true, style: "position:absolute;right:0;top:0" }, "SWITCH");
@@ -26,7 +30,7 @@ export function hudView(ctx, { phase }) {
       h("span.hole"),
       h("p.pass-run.lop-sign", null, symbol(what.sym), h("span", null, what.name), ja(what.ja)),
       h("p.pass-big", { style: "position:relative" }, big, h("i", null, lift ? "metres" : "km/h"), sw),
-      h("p.pass-small", null, lift ? [figure("Speed", b, "km/h")] : [figure("Time", a, ""), figure("Score", b, park ? "of 100" : "")]),
+      h("p.pass-small", null, lift ? [figure("Speed", b, "km/h")] : [timing, figure("Score", b, park ? "of 100" : "")]),
       snow && h("p", { style: "display:flex;overflow:hidden;max-height:clamp(0px, calc((100vh - 30rem) * 99), 2rem)" }, snow),
       line));
 
@@ -56,11 +60,13 @@ export function hudView(ctx, { phase }) {
   if (clipBtn) {
     const hikePad = h("div.walk-pad", { hidden: !s.hike, "aria-hidden": "true" }, h("span"));
     el.append(hikePad);
-    off.push(game.on("clip", on => {
+    const paintClip = (on = !(s.hike || s.walk)) => {
       clipBtn.textContent = on ? "Unclip" : "Clip In";
       hikePad.hidden = !!on;
       el.classList.toggle("is-hike", !on);
-    }));
+    };
+    paintClip();
+    off.push(game.on("clip", paintClip), game.on("hud", () => paintClip(!(s.hike || s.walk))));
     off.push(game.on("run", ({ words }) => { if (words) ctx.say(words); }));
   }
 
@@ -69,20 +75,30 @@ export function hudView(ctx, { phase }) {
     liftDeck(ctx, el, off, ticket);
   } else {
     // ---------- run ----------
+    const cue = h("p.partner-call", { hidden: true, role: "status" });
+    let cueTime = 0;
+    off.push(game.on("partner", text => {
+      cue.replaceChildren(h("b", null, "Blaize"), text);
+      cue.hidden = false;
+      cueTime = s.time + 3;
+    }), game.on("hud", () => { if (!cue.hidden && s.time > cueTime) cue.hidden = true; }),
+    game.on("run", () => { cue.hidden = true; }));
+    el.append(cue);
     const note = h("p.shout", { "aria-hidden": "true" });
     let noteTimer = 0;
     const shout = (text, more) => { note.replaceChildren(text, more ? h("b.lop-num", null, more) : ""); note.classList.add("is-up"); clearTimeout(noteTimer); noteTimer = setTimeout(() => note.classList.remove("is-up"), 1500); };
-    off.push(() => clearTimeout(noteTimer));
+    off.push(() => clearTimeout(noteTimer), game.on("phase", () => {
+      clearTimeout(noteTimer);
+      note.classList.remove("is-up");
+    }));
     // On the course the judges call what you did and what it was worth. Everywhere else a long air gets its time.
-    off.push(game.on("trick", ({ name, pts, fell, kind, half }) => {
+    off.push(game.on("trick", ({ name, pts, fell, kind, half, move }) => {
       if (!name || fell) return;
       if (pts > 0) shout(name, "+" + (park ? pts.toFixed(1) : num(pts)));
-      else if (park && kind === "butter" && half) shout(name);      // the judges only mark the sections, but you still did it
+      else if (park && (move || kind === "butter" && half)) shout(name);      // the judges only mark the sections, but you still did it
     }));
     if (!park) {
       off.push(game.on("near", ({ tight, pts }) => tight ? shout("Tight Line", pts ? "+" + num(pts) : "") : shout("Close one")));
-      off.push(game.on("flags", ({ row }) => { if (row > 1) shout(row + " flags in a row"); }));
-      off.push(game.on("letter", ({ letter, got }) => { shout(got === 63 ? "All six letters" : "Letter " + letter); }));
       off.push(game.on("slash", () => shout("Slash")));
       off.push(game.on("bank", ({ sum, mult }) => shout("Banked, times " + times(mult), "+" + num(sum))));
       off.push(game.on("lost", ({ lost }) => { lostNow = lost; }));
@@ -90,7 +106,13 @@ export function hudView(ctx, { phase }) {
     let lostNow = 0;
     off.push(game.on("bump", ({ kind }) => { shout({ tree: "That was a tree.", rock: "That was a rock.", cliff: "That was a rock.", fence: "That was the fence.", edge: "Caught an edge.", fall: "Up you get." }[kind] || "Up you get.", lostNow ? "lost " + num(lostNow) : ""); lostNow = 0; }));
     const again = h("button.tab.tab--again", { type: "button", "aria-label": "Start this run again", onclick: () => game.act("again") }, symbol("again"));
-    el.append(note, tally(ctx, off, park, ticket.querySelector(".pass-paper")), news(ctx, off), again, pads(ctx, off), ...freezing(ctx, off, el), coach(ctx, off, park));
+    const tour = h("button.tab.tab--tour", {
+      type: "button", "aria-haspopup": "dialog", "aria-keyshortcuts": "?", title: "How to Play (?)",
+      onclick: () => ctx.open("tour", { hud: el, onClosed: reason => {
+        if (reason !== "phase" && reason !== "pause") tour.focus({ preventScroll: true });
+      } })
+    }, "How to Play");
+    el.append(tour, rideTools(ctx, off, ticket), note, tally(ctx, off, park, ticket.querySelector(".pass-paper")), news(ctx, off), again, pads(ctx, off), ...freezing(ctx, off, el), coach(ctx, off, park));
   }
 
   return {
@@ -102,17 +124,184 @@ export function hudView(ctx, { phase }) {
   };
 }
 
+// In the park, lend the clock's space to the jump. The score stays visible at touchdown.
+function runTiming(game, off, figure, clockValue) {
+  const s = game.state, k = game.skier, time = figure("Time", clockValue, "");
+  const air = h("b.lop-num"), peak = h("b.lop-num"), setAir = liveText(air), setPeak = liveText(peak);
+  const flight = h("span.pass-flight", { hidden: true }, figure("Airtime", air, "s"), figure("Peak", peak, "m"));
+  let holdUntil = 0;
+  const tenths = value => (Math.round(value * 10) / 10).toFixed(1);
+  const show = seconds => {
+    setAir(tenths(seconds));
+    setPeak(tenths(k.peak));
+    if (flight.hidden) { flight.hidden = false; time.hidden = true; }
+  };
+  const reset = () => {
+    holdUntil = 0;
+    if (!flight.hidden) { flight.hidden = true; time.hidden = false; }
+  };
+  const paint = () => {
+    if (s.run !== "park" || s.hike) return reset();
+    if (k?.air && k.airT > 0.35) show(k.airT); // Same cutoff as the skier's jump event.
+    else if (s.time >= holdUntil) reset();
+  };
+  off.push(game.on("hud", paint), game.on("jump", ({ air }) => {
+    if (s.run !== "park" || !k) return;
+    show(air);
+    holdUntil = s.time + 1.6;
+  }), game.on("phase", reset), game.on("run", reset), game.on("clip", reset));
+  paint();
+  return [time, flight];
+}
+
+function rideTools(ctx, off, ticket) {
+  const { game } = ctx, s = game.state;
+  const button = (text, title, action) => h("button", { type: "button", title, onclick: action }, text);
+  const hide = button("Ticket", "Show or hide ticket (H)", () => game.act("ticket"));
+  const view = button("First person", "Switch camera (C)", () => game.act("camera"));
+  hide.classList.add("ride-ticket");
+  view.classList.add("ride-camera");
+  const lens = button("Lens", "Wear or remove eyewear (V)", () => game.act("lens"));
+  const more = button("Ride", "Ride options", () => {
+    const open = tools.classList.toggle("expanded");
+    more.setAttribute("aria-expanded", String(open));
+  });
+  more.setAttribute("aria-expanded", "false");
+  const guide = [{ id: "", name: "Free" }, ...LINES].map(({ id, name, color }, i) => {
+    const b = button(name, (id ? "Follow " + name : "Free ride") + " (" + i + ")", () => game.act("guide", { line: id }));
+    b.setAttribute("aria-keyshortcuts", String(i));
+    if (color) b.style.borderBottomColor = color;
+    return b;
+  });
+  const routes = h("div.ride-lines", { role: "group", "aria-label": "Line guide. Steer to release" }, guide);
+  const current = h("strong", { "aria-live": "polite" });
+  const label = h("span", null, "Wheel · Hold right to grab");
+  const open = (on) => {
+    menu.hidden = !on;
+    picker.setAttribute("aria-expanded", String(on));
+  };
+  const picker = h("button.grab-picker", { type: "button", title: "Choose a grab", "aria-expanded": "false",
+    onclick: () => open(menu.hidden) }, current, label);
+  const options = GRAB_LIST.map((_, index) => button("", "Select grab", () => {
+    game.act("selectGrab", { index });
+    open(false);
+  }));
+  const menu = h("div.grab-list", { role: "group", "aria-label": "Grab choices", hidden: true }, options);
+  const grab = h("div.ride-grab", { role: "group", "aria-label": "Select a grab" },
+    button("‹", "Previous grab (Z)", () => game.act("cycle", { dir: -1 })),
+    picker,
+    button("›", "Next grab (X)", () => game.act("cycle", { dir: 1 })), menu);
+  const outside = e => { if (!menu.hidden && !grab.contains(e.target)) open(false); };
+  addEventListener("pointerdown", outside);
+  off.push(() => removeEventListener("pointerdown", outside), game.on("letgo", () => open(false)));
+  const tools = h("div.ride-tools", null, h("div.ride-toggles", null, hide, more, view, lens), routes, grab, moveTools(ctx, off));
+  const paint = () => {
+    ticket.hidden = s.ticket === false;
+    hide.setAttribute("aria-pressed", String(!ticket.hidden));
+    view.textContent = s.camera === "helmet" ? "Chase" : "First person";
+    lens.hidden = s.camera !== "helmet";
+    lens.textContent = s.lens ? "Lens off" : "Lens on";
+    const ride = game.S?.kit?.ride || ctx.save?.data?.rider?.ride;
+    current.textContent = grabLabel(s.grabIndex, ride);
+    options.forEach((b, i) => {
+      b.textContent = grabLabel(i, ride);
+      b.setAttribute("aria-pressed", String(i === (s.grabIndex || 0)));
+    });
+    routes.hidden = s.run !== "park";
+    guide.forEach((b, i) => b.setAttribute("aria-pressed", String(i ? s.line === LINES[i - 1].id : !s.line)));
+  };
+  paint();
+  off.push(game.on("controls", paint), game.on("run", paint), game.on("phase", paint));
+  return tools;
+}
+
+// Opening a native dialog holds the run. Close before dispatching a choice
+// so the same input guard that protects menus will accept it.
+function moveTools(ctx, off) {
+  const { game } = ctx, s = game.state;
+  const kit = () => game.S?.kit || ctx.save?.data?.rider || {};
+  const name = h("strong"), state = h("span"), verb = h("strong");
+  const picker = h("button.move-picker", {
+    type: "button", "aria-expanded": "false", "aria-keyshortcuts": "K", onclick: () => toggleTray()
+  }, state, name);
+  const prev = h("button.move-cycle", { type: "button", "aria-label": "Previous special", onclick: () => game.act("cycleMove", { dir: -1 }) }, "‹");
+  const nextBtn = h("button.move-cycle", { type: "button", "aria-label": "Next special", onclick: () => game.act("cycleMove", { dir: 1 }) }, "›");
+  const action = h("button.move-action", {
+    type: "button", "aria-keyshortcuts": "T", onclick: () => game.act("special")
+  }, verb, h("kbd", null, "T"));
+  const status = h("span.lop-sr", { role: "status", "aria-atomic": "true" });
+  const tray = h("div.move-tray", { hidden: true, role: "listbox", "aria-label": "Special moves" });
+  const controls = h("div.ride-tricks", { role: "group", "aria-label": "Freestyle tricks" }, prev, picker, nextBtn, action, status, tray);
+
+  const shortcut = e => {
+    if (!/^[kK\[\]]$/.test(e.key) || e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (s.phase !== "run" || s.hike || s.frozen || s.paused || document.querySelector("dialog[open]")) return;
+    if (e.isComposing || e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+    if (!picker.isConnected || picker.closest("[hidden],[inert],.is-out") || picker.checkVisibility?.({ visibilityProperty: true }) === false) return;
+    e.preventDefault();
+    if (e.key === "[") game.act("cycleMove", { dir: -1 });
+    else if (e.key === "]") game.act("cycleMove", { dir: 1 });
+    else toggleTray();
+  };
+  addEventListener("keydown", shortcut);
+  off.push(() => removeEventListener("keydown", shortcut));
+
+  function fillTray() {
+    const { ride, poles } = kit();
+    const selected = moveFor(ride, s.specialId, poles);
+    tray.replaceChildren(...movesFor(ride, poles).map(move => h("button.move-option", {
+      type: "button", "data-move": move.id, "aria-pressed": move.id === selected.id, role: "option",
+      onclick: () => { game.act("selectMove", { id: move.id }); tray.hidden = true; picker.setAttribute("aria-expanded", "false"); paint(); }
+    }, h("strong", null, move.label))));
+  }
+  function toggleTray() {
+    tray.hidden = !tray.hidden;
+    picker.setAttribute("aria-expanded", String(!tray.hidden));
+    if (!tray.hidden) fillTray();
+  }
+
+  let last = "";
+  function paint() {
+    const { ride, poles } = kit();
+    const onRail = !!game.skier?.slide, airborne = !!game.skier?.air;
+    const key = [ride, poles, s.specialId, s.armed, s.move, airborne, onRail, tray.hidden].join("/");
+    if (key === last) return;
+    last = key;
+    const selected = moveFor(ride, s.specialId, poles);
+    const current = moveFor(ride, s.move || s.armed || selected.id, poles);
+    const stage = s.move ? "Active" : s.armed ? "Armed" : "Tricks";
+    const cancel = !!(s.move || s.armed);
+    const next = cancel ? "Cancel" : onRail ? "Exit" : airborne ? "Use" : "Arm";
+    state.textContent = stage;
+    name.textContent = current.label;
+    picker.title = "Special moves (K) · " + current.hint;
+    picker.setAttribute("aria-label", "Special moves. " + stage + ". " + current.label);
+    verb.textContent = next;
+    action.disabled = false;
+    action.setAttribute("aria-label", onRail && !cancel ? "Exit rail" : next + " " + current.label);
+    action.title = next + " (T) · " + current.hint;
+    controls.dataset.stage = stage;
+    if (!tray.hidden) fillTray();
+    const message = stage + ". " + current.label;
+    if (status.textContent !== message) status.textContent = message;
+  }
+  paint();
+  off.push(game.on("hud", paint), game.on("controls", paint), game.on("phase", () => { tray.hidden = true; }),
+    game.on("freeze", () => { tray.hidden = true; }), game.on("pause", () => { tray.hidden = true; }), game.on("clip", () => { tray.hidden = true; }));
+  return [controls];
+}
+
 function liftDeck(ctx, el, off, ticket) {
   const { game } = ctx, s = game.state, gate = s.gate;
   const info = {
     locked: "Officially locked until you complete Love of Powder Basic Avalanche Training.",
-    open: "Gate open - 5/5 stamps earned",
+    open: s.testMode ? "Test run · training progress unchanged" : "Gate open · 5/5 stamps earned",
     closed: "Gate closed. Come back next ride."
   }[gate];
   const routes = [
-    [3, "groomed", "Groomed Run", "Sweeping alpine curves around the mountain shoulder, rollers, banked turns, and side hits for skis or snowboard.", "Groomed"],
-    [7.5, "park", "Terrain Park", "Slopestyle jumps, rails, boxes, and a natural half-pipe woven into the slope, with unlockable tricks.", "Terrain Park"],
-    [12, "gate", "Gated Off-Piste", "Deep Hokkaido birch powder and natural lines. ", gate === "locked" ? "Avalanche Training" : "Off-Piste Gate"]
+    [3, "groomed", "Groomed Run", "Carve wide turns on the corduroy or slip through a gap in the birches.", "Groomed"],
+    [7.5, "park", "Terrain Park", "Cross between Blue and Red, ride the Pump trail or drop into the Pipe.", "Terrain Park"],
+    [12, "gate", "Gated Off-Piste",  "Drop from the ridge into powder, rock bands and birch glades. ", gate === "locked" ? "Avalanche Training" : "Off-Piste Gate"]
   ];
   let mode = ctx.flags.dismiss ? "hidden" : "preview", swipe = null;
   const cards = routes.map(([, run, title, copy, action]) =>
@@ -166,14 +355,13 @@ function liftDeck(ctx, el, off, ticket) {
 const times = (m) => (Math.round(m * 10) / 10).toString();
 
 // The string of tricks you are putting together: what is in it, how much it multiplies by, and how long is left to add to it.
-// Under it, your flow, and the letters you have found.
+// Your flow meter sits below the combo.
 function tally(ctx, off, park, ticket) {
   const { game } = ctx, s = game.state;
   const pot = h("b.lop-num"), mult = h("b.lop-num.combo-mult"), left = h("span.combo-left"), flow = h("span.flow-fill"), word = h("span.flow-word.lop-sign", null, "Flow");
   const combo = h("div.combo", { "aria-hidden": "true" }, h("span.combo-sum", null, pot, mult), h("span.combo-bar", null, left));
-  const letters = park ? null : [...WORD].map((c) => h("span.letter.lop-sign", null, c));
-  const el = h("div.tally", { "aria-hidden": "true" }, h("div.flow", null, word, h("span.flow-bar", null, flow)), letters && h("div.letters", null, letters));
-  let up = false, hot = false, seen = -1, lastPot = -1, lastMult = -1;
+  const el = h("div.tally", { "aria-hidden": "true" }, h("div.flow", null, word, h("span.flow-bar", null, flow)));
+  let up = false, hot = false, lastPot = -1, lastMult = -1;
   const paint = () => {
     const c = s.combo, on = !park && c.pot > 0;
     if (on !== up) { up = on; combo.classList.toggle("is-up", on); }
@@ -184,7 +372,6 @@ function tally(ctx, off, park, ticket) {
     }
     flow.style.transform = `scaleX(${s.flow.toFixed(3)})`;
     if (s.hot !== hot) { hot = s.hot; el.classList.toggle("is-hot", hot); word.textContent = hot ? "Full flow, points x 2" : "Flow"; }
-    if (letters && s.letters !== seen) { seen = s.letters; letters.forEach((l, i) => l.classList.toggle("is-got", !!(seen & 1 << i))); }
   };
   paint();
   off.push(game.on("hud", paint));
@@ -250,7 +437,7 @@ const cap = (t, cls = "") => h("kbd.cap", { class: cls }, t);
 // Freeze the turn: the button for it, and what is on the screen while the run stands still and you fly round it.
 function freezing(ctx, off, el) {
   const { game } = ctx;
-  const start = h("button.tab.tab--freeze", { type: "button", "aria-label": "Freeze the moment", onclick: () => game.act("freeze", { on: true }) }, symbol("camera"), h("span", null, "Freeze"));
+  const start = h("button.tab.tab--freeze", { type: "button", "aria-label": "Freeze the moment", title: "Freeze (F or middle click)", onclick: () => game.act("freeze", { on: true }) }, symbol("camera"), h("span", null, "Freeze"));
 
   const go = h("button.lop-btn", { type: "button", onclick: () => game.act("freeze", { on: false }) }, symbol("play"), "Carry on");
   const word = h("span", null, "Save picture");
@@ -334,9 +521,9 @@ function coach(ctx, off, park) {
   const L = {
     steer: () => [keyed([symbol("left"), symbol("right")], "Steer"), keyed([symbol("up")], "Tuck for speed"), keyed([symbol("down")], "Brake"), keyed(["R"], "Start again"), touch("Drag to steer, or use the pads.", "Tuck for speed, Brake to slow down.")],
     jump: () => [keyed([["Space", "cap--wide"]], "Hold to crouch, let go at the lip to jump"), touch("Hold Jump, let go at the lip.", "A longer hold goes higher.")],
-    trick: () => [h("p.hint-row", null, h("b", null, "In the air")), keyed([symbol("left"), symbol("right")], "Spin"), keyed([symbol("up"), symbol("down")], "Flip"), keyed([["Space", "cap--wide"]], "Grab"), touch("Steer to spin. Tuck or Brake to flip.", "Hold Jump to grab. Let go before you land.")],
+    trick: () => [h("p.hint-row", null, h("b", null, "In the air")), keyed([symbol("left"), symbol("right")], "Spin"), keyed([symbol("up"), symbol("down")], "Flip"), keyed(["G"], "Grab"), h("span.hint-keys", null, "Click to pop · Middle click to freeze"), touch("Steer to spin. Tuck or Brake to flip.", "Hold Jump to grab. Let go before you land.")],
     butter: () => [keyed(["Q", "E"], "Butter"), keyed([["Space", "cap--wide"]], "Nollie / Pop"), h("p.hint-row.hint-keys", null, h("span", null, "Q is the nose, E is the tail. Steer to spin it.")), touch("Hold Nose or Tail to butter, and steer to spin it.", "Jump off the nose for a nollie.")],
-    park: () => [h("p.hint-row", null, h("b", null, "Ten sections across two intertwined tracks. Judges keep your best.")), h("p.hint-row", null, "Steer + W/S on rails for blunts and lipslides, Space to pop out, Q/E to butter.")]
+    park: () => [h("p.hint-row", null, h("b", null, "Choose a line"), h("span.hint-touch", null, "Tap Ride")), h("p.hint-row", null, routeKeys), h("p.hint-row", null, "Steer to ride free.")]
   };
   let now = "", t = 0;
   const show = (id, secs) => { if (now || save.saw(id)) return; now = id; el.replaceChildren(...L[id]()); el.classList.toggle("hint--park", id === "park"); el.classList.remove("is-gone"); t = setTimeout(() => done(id), secs * 1000); };

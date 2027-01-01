@@ -41,10 +41,10 @@ export function officialChannels(content) {
       symbol("out"))));
 }
 
-export function filmsPanel(ctx) {
+export function filmsPanel(ctx, { filmId } = {}) {
   const { content, game } = ctx, view = { label: "The lodge: films" };
   const all = content.FILMS.map((f, i) => ({ ...f, tone: TONES[i % TONES.length] }));
-  let filter = "all", now = all[0], list = all;
+  let filter = "all", now = all.find(f => f.id === filmId) || all[0], list = all;
 
   // ---------- the pinned theater hero ----------
   const screen = h("div.reel-screen"), bill = h("div.reel-bill");
@@ -60,6 +60,7 @@ export function filmsPanel(ctx) {
   };
   const dropIntoMountain = () => {
     view.close?.(true, "phase");
+    if (ctx.launch) { ctx.launch(); return; }
     if (game.state.phase === "loading") {
       ctx.say?.("Still loading the 3D mountain. Try again in a moment.");
       return;

@@ -3,10 +3,12 @@
 // the slopestyle course is to the right, out under the chairlift and back. All three leave the summit and all three meet again lower down.
 // It is one open mountain: nothing fences one run off from the next.
 import { clamp, lerp, smooth, fbm, runMid, runHalf } from "./land.js";
+import { pipeGroom } from "./pipe.js";
+import { runout, pumpGroom } from "./lines.js";
 import { PARK, halfAt, parkX, parkSpan, apart, inPark } from "./park.js";
 
 export const TOP_Z = 62;          // where you stand at the top to choose
-export const FINISH_Z = 1387;     // the groomed run and the trees end here, at the bottom post. The course has a finish of its own
+export const FINISH_Z = 1300;     // the groomed run and the trees end here, at the bottom post. The course has a finish of its own
 export const GATE_Z = 100;
 export const ROPE_OFF = 27;       // the boundary rope runs this far left of the middle of the groomed run
 
@@ -42,8 +44,11 @@ RUNS.gate.off = RUNS.gate.centre;
 // where a run ends
 export const finishZ = (run) => RUNS[run].finish || FINISH_Z;
 // Short cuts through the trees beyond the gate: straight lanes across the inside of the long bend, for anyone who sees them. [z in, z out]
-const lane = (z0, x0, z1, x1, half = 4.5) => ({ z0, z1, x0, m: (x1 - x0) / (z1 - z0), half });
-const across = (l, x, z, more = 0) => (z > l.z0 - more && z < l.z1 + more ? Math.abs(x - l.x0 - l.m * (z - l.z0)) : 99);      // metres from the middle of a lane, 99 where there is none
+const lane = (z0, x0, z1, x1, half = 4.5, bow = 0) => ({ z0, z1, x0, m: (x1 - x0) / (z1 - z0), half, bow });
+// A swept approach opens into each broad shelf. Use the same centre
+// for the corduroy, tree clearance and the rider's downhill heading.
+export const laneX = (l,z) => l.x0 + l.m * (z - l.z0) + (l.bow ? l.bow * Math.sin(Math.PI * (z-l.z0) / (l.z1-l.z0)) : 0);
+const across = (l, x, z, more = 0) => (z > l.z0 - more && z < l.z1 + more ? Math.abs(x - laneX(l,z)) : 99);      // metres from the middle of a lane, 99 where there is none
 export const CUTS = [lane(236, sweep(236), 930, sweep(930)), lane(600, sweep(600), 1010, mid(1010) + groomedHalf(1010) + 2)];
 export const cutAt = (x, z) => { let c = 0; for (const l of CUTS) c = Math.max(c, 1 - smooth(l.half - 1, l.half + 2, across(l, x, z, 14))); return c; };      // clear a little past each end, so you see where it comes out
 
@@ -60,7 +65,15 @@ export const rightEdge = (z) => { const g = mid(z) - groomedHalf(z), p = parkSpa
 const innerEdge = (z) => { const a = apart(z), r = rightEdge(z); return a > 0 ? lerp(r, mid(z) - groomedHalf(z), a) : r; };
 // Cat tracks through the trees between the groomed run and the course: across to the jumps, back over to the groomed run, and across again
 const side = (z) => mid(z) - groomedHalf(z) + 6, course = (z) => parkX(z) + halfAt(z) - 6;
-export const TRAILS = [lane(226, side(226), 320, course(320), 5.5), lane(452, course(452), 600, side(600), 5.5), lane(440, side(440), 570, course(570), 5.5)];
+export const TRAILS = [
+  lane(226, side(226), 320, course(320), 5.5),
+  lane(452, course(452), 600, side(600), 5.5),
+  lane(440, side(440), 570, course(570), 5.5),
+  // The first traverse enters from the park. The second leaves the
+  // groomer through the lower woods and rejoins above the final jump.
+  lane(350, course(350), 434, side(434), 8, -7),
+  lane(767, side(767), 936, course(936), 8, -14)
+];
 // metres outside the nearest cat track
 const trackOff = (x, z) => { let c = 99; for (const l of TRAILS) c = Math.min(c, across(l, x, z) - l.half); return c; };
 // metres outside the nearest groomed snow (negative on the groomed run, on the course or on a cat track)
@@ -117,7 +130,7 @@ export function glade(x, z) {
 export function groomed(x, z) {
   if (z < 40 || z > 1440) return 0;
   const edge = 1 - smooth(-3, 1.5, clearance(x, z));
-  return edge * smooth(40, 70, z);
+  return Math.max(edge * smooth(40, 70, z), pumpGroom(x, z), pipeGroom(x, z));
 }
 
 // ---------- what the snow is like ----------
@@ -129,7 +142,8 @@ const _s = { type: "corduroy", ice: 0, powder: 0, compacted: 0, bump: 0 };
 export function raked(x, z) {
   const p = parkSpan(z);
   if (p <= 0 || x > mid(z)) return 0;
-  return p * smooth(-2, 4, mid(z) - groomedHalf(z) - x) * lerp(1, 1 - smooth(-1, 3, Math.abs(x - parkX(z)) - halfAt(z)), apart(z));
+  const core = p * smooth(-2, 4, mid(z) - groomedHalf(z) - x) * lerp(1, 1 - smooth(-1, 3, Math.abs(x - parkX(z)) - halfAt(z)), apart(z));
+  return Math.max(core, pumpGroom(x, z), pipeGroom(x, z));
 }
 // how skied out the snow is: along the edges, and in patches anywhere on the piste. c: metres outside the groomed edge
 export function skiedOut(x, z, c = clearance(x, z)) {
@@ -140,7 +154,7 @@ export function skiedOut(x, z, c = clearance(x, z)) {
 }
 export function surfaceAt(x, z, out = _s) {
   const c = clearance(x, z), fresh = raked(x, z), up = smooth(40, 90, z) * (1 - smooth(1300, 1380, z));
-  const off = smooth(-1, 2.5, c);
+  const off = smooth(-1, 2.5, c) * (1 - Math.max(pumpGroom(x, z), pipeGroom(x, z)));
   const bow = (mid(z + 12) - 2 * mid(z) + mid(z - 12)) / 144;                       // which way the run is bending, and how hard
   const shade = clamp((x - mid(z)) / groomedHalf(z) * Math.sign(bow), 0, 1) * smooth(0.0008, 0.0026, Math.abs(bow));
   const steep = smooth(110, 190, z) * (1 - smooth(540, 760, z));
@@ -162,7 +176,7 @@ export const leftLimit = (z) => {
   const g = leftEdge(z) + bankRoom(z, 1), on = smooth(78, 104, z) * (1 - smooth(1180, HOME_Z, z));
   return on > 0 ? Math.max(g, lerp(g, RUNS.gate.off(z) + RUNS.gate.half(z) + BEYOND, on)) : g;
 };
-export const rightLimit = (z) => rightEdge(z) - bankRoom(z, -1);
+export const rightLimit = (z) => rightEdge(z) - bankRoom(z, -1) - runout(z);
 // How far outside the allowed snow, in metres (0 inside), and which way is back: +1 means back is towards +x.
 // soft: how close to the edge you are, 0 to 1. The snow turns you round before you reach it, so there is nothing to hit.
 const _w = { over: 0, back: 0, soft: 0 };

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Powder Day interface, pretend game</title>
+<link rel="icon" type="image/png" sizes="512x512" href="../../assets/brand/icon-512.png">
+<!--
+  The whole interface over still frames from the engine. Open any state directly:
+    ?phase=loading|title|base|lift|top|gate|run|finish
+    &place=lodge|shelf|story          (with phase=base)
+    &panel=board|training|settings    (opens a panel that has no camera place)
+    &run=groomed|park|gate            (with run or finish)
+    &gate=locked|open|closed  &stamps=0..5  &glasses=n (or a list: niseko,alta)
+    &motion=calm|full|auto  &paused=1  &rides=n  &skip=1  &faster=1
+    &still=1 (freeze the timers)  &quick=6 (timers run faster)  &light=day|night  &touch=1  &runthrough=1  &zoom=200
+    &manifest=none|broken (glass pictures)  &long=1 (stretch the names)  &hut=none (gate check not there)
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Saira:wdth,wght@75..100,500..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="panels.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1017; overflow: hidden; }
+  #scene { position: fixed; inset: 0; background: #0d1e31 center / cover no-repeat; }
+  #ui { position: fixed; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="ui"></div>
+<script type="module">
+  import * as contentReal from "../../shared/content.js";
+  import * as safety from "../../shared/safety.js";
+  import { createSave, STAMP_IDS } from "../../shared/save.js";
+  import { createMockGame } from "./mock.js";
+  import { mountUI } from "./ui.js";
+
+  const q = new URLSearchParams(location.search);
+  if (q.has("zoom")) document.documentElement.style.fontSize = q.get("zoom") + "%";
+  if (q.get("motion") === "calm") document.documentElement.dataset.motion = "calm";
+
+  // A save that lives in memory only, so trying things here never touches anybody's real progress.
+  const save = createSave(null);
+  const n = Math.max(0, Math.min(5, parseInt(q.get("stamps") || (q.get("gate") && q.get("gate") !== "locked" ? "5" : "0"), 10) || 0));
+  STAMP_IDS.slice(0, n).forEach((id) => save.stamp(id));
+  const g = q.get("glasses");
+  const picks = !g ? [] : /^\d+$/.test(g) ? contentReal.RESORTS.map((r) => r.id).filter((_, i, a) => a.length <= +g || (i * 7) % a.length < +g) : g.split(",");
+  picks.forEach((id) => save.toggleGlass(id));
+  for (let i = 0; i < +(q.get("rides") || 0); i++) save.ride();
+  if (q.has("motion")) save.setting("motion", q.get("motion") === "calm" ? "reduced" : q.get("motion"));
+  if (q.has("faster")) save.recordRun(q.get("run") || "groomed", { time: q.get("faster") === "0" ? 20 : 99, top: 30 });
+  if (q.has("hinted")) save.see("steer");
+
+  // Names much longer than any real resort, to see what gives.
+  const content = !q.has("long") ? contentReal : { ...contentReal, RESORTS: contentReal.RESORTS.map((r, i) => i % 3 ? r : { ...r, name: "Llanfairpwllgwyngyll-Sankt-Johann im Pongau and Upper " + r.name, where: r.where + ", a region with quite a long name of its own", note: r.note + " " + r.note }) };
+
+  const phase = q.get("phase") || "loading";
+  const game = createMockGame(save, safety.LIFT_TALK, {
+    phase, place: q.get("place") || "plaza", run: q.get("run"), gate: q.get("gate") || undefined, paused: q.has("paused"),
+    quick: parseFloat(q.get("quick") || "1"), still: q.has("still"), canSkip: q.has("skip") ? q.get("skip") === "1" : undefined
+  });
+
+  // Which still to stand behind the interface.
+  const scene = document.getElementById("scene");
+  const frame = (p) => {
+    const night = q.get("light") ? q.get("light") === "night" : (p === "base" || p === "gate" || game.state.run === "gate");
+    const skiing = p === "run" || p === "finish" || p === "lift";
+    scene.style.backgroundImage = `url(demo/frames/${night ? (skiing ? "j380run" : "j395top") : (skiing ? "j350run" : "j350top")}.png)`;
+  };
+  game.on("phase", ({ phase: p }) => frame(p));
+  frame(phase);
+
+  if (q.has("touch")) window.__touch = q.get("touch") === "1";
+  const ui = mountUI(document.getElementById("ui"), game, { content, safety, save, flags: { runthrough: q.has("runthrough"), touch: window.__touch, manifest: q.get("manifest"), gateMissing: q.get("hut") === "none" } });
+  game.begin();
+  if (q.has("panel")) setTimeout(() => ui.ctx.open(q.get("panel")), 350);
+  // &scroll=0..1 slides the trophy shelf that far along, for pictures of the far end
+  if (q.has("scroll")) setTimeout(() => { const l = document.querySelector(".line-scroll"); if (l) { l.style.scrollBehavior = "auto"; l.scrollLeft = (l.scrollWidth - l.clientWidth) * parseFloat(q.get("scroll")); } }, 1500);
+  Object.assign(window, { game, save, ui, content }); // for poking at it in the console
+</script>
+</body>
+</html>

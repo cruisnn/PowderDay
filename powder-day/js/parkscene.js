@@ -8,8 +8,10 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line, pair } from "./assets.js";
-import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, steelTop, SECTIONS, STAGE, WORDS, parkX, lineX, moundX, apart } from "./park.js";
-import { rightEdge, bankRoom } from "./course.js";
+import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, steelTop, SECTIONS, STAGE, WORDS, parkX, lineX } from "./park.js";
+import { PIPE } from "./pipe.js";
+import { LINES, routeX } from "./lines.js";
+import { rightLimit } from "./course.js";
 import { TOKENS } from "../../shared/content.js";
 
 const C = {
@@ -124,11 +126,12 @@ export function course(ctx) {
 
     // ---------- the steel ----------
     for (const j of JIBS) {
+      const route = LINES.find(l => l.id === j.track).color;
       const n = Math.max(2, Math.round(j.len / 0.25)), P = [];
       for (let i = 0; i <= n; i++) { const s = j.len * i / n, x = lineX(j, j.z + s), g = G(x, j.z + s); P.push([x, g + steelTop(j, j.z + s), j.z + s, g]); }
       // where it bends: straight lengths are one piece
       const K = [0];
-      for (let i = 1; i < n; i++) if (Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
+      for (let i = 1; i < n; i++) if (j.bow && i % 4 === 0 || Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
       K.push(n);
       if (j.stairs) {
         // Horizontal treads with exposed downhill risers. Shear the sides
@@ -143,15 +146,15 @@ export function course(ctx) {
           M.bar("steel", left, right, 0.047, 0.045, C.alu);
         }
       }
-      if (j.kind === "hubba") {
+      if (j.kind === "hubba" || j.kind === "box") {
         const w = j.hw;
         for (let i = 0; i < n; i++) {
           const a = P[i], b = P[i + 1];
-          M.quad("paint", [a[0] + w, a[1], a[2]], [a[0] - w, a[1], a[2]], [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], C.frost);       // the sheet you slide on
+          M.quad("paint", [a[0] + w, a[1], a[2]], [a[0] - w, a[1], a[2]], [b[0] - w, b[1], b[2]], [b[0] + w, b[1], b[2]], j.kind === "box" ? C.night : C.frost);       // the sheet you slide on
           for (const sg of [-1, 1]) {
             const L = sg > 0 ? b : a, R = sg > 0 ? a : b, xl = L[0] + sg * w, xr = R[0] + sg * w;
             M.quad("paint", [xl, L[1] - 0.08, L[2]], [xr, R[1] - 0.08, R[2]], [xr, R[1], R[2]], [xl, L[1], L[2]], C.snow);
-            M.quad("paint", [xl, L[3] - 0.3, L[2]], [xr, R[3] - 0.3, R[2]], [xr, R[1] - 0.08, R[2]], [xl, L[1] - 0.08, L[2]], "#8c979f");
+            M.quad("paint", [xl, L[3] - 0.3, L[2]], [xr, R[3] - 0.3, R[2]], [xr, R[1] - 0.08, R[2]], [xl, L[1] - 0.08, L[2]], j.kind === "box" ? route : "#8c979f");
           }
         }
         const a = P[0], b = P[n];
@@ -165,18 +168,35 @@ export function course(ctx) {
           if (k === K.length - 2) M.ball("steel", [xq, q[1] - 0.012, q[2]], 0.032, C.steel);
         }
       } else {
-        const r = 0.06;
+        const pipe = j.id === "cannon" || j.id === "gap-down";
+        const frame = j.id === "a-frame" || j.id === "rainbow";
+        const r = j.id === "cannon" ? 0.23 : pipe ? 0.16 : frame ? .107 : .075;
         for (let k = 0; k < K.length - 1; k++) {
           const p = P[K[k]], q = P[K[k + 1]];
-          M.tube("steel", [p[0], p[1] - r, p[2]], [q[0], q[1] - r, q[2]], r, C.steel, 12);
-          M.ball("steel", [p[0], p[1] - r, p[2]], r, C.steel);
+          M.tube("steel", [p[0], p[1] - r, p[2]], [q[0], q[1] - r, q[2]], r, pipe ? C.slate : C.steel, pipe ? 16 : 12);
+          M.ball("steel", [p[0], p[1] - r, p[2]], r, pipe ? C.slate : C.steel);
           if (k === K.length - 2) M.ball("steel", [q[0], q[1] - r, q[2]], r, C.steel);
-          M.bar("paint", [p[0], p[1] - 2 * r - 0.05, p[2]], [q[0], q[1] - 2 * r - 0.05, q[2]], 0.05, 0.12, C.blue);      // the painted spine under it
+          M.bar("paint", [p[0], p[1] - 2 * r - 0.05, p[2]], [q[0], q[1] - 2 * r - 0.05, q[2]], .08, .13, route);
+          if (frame) {
+            // A solid gusset at each kink leaves open triangles beneath.
+            const foot = a => [a[0], Math.max(a[3] - .12, a[1] - .91), a[2]];
+            M.bar("paint", foot(p), foot(q), .1, .09, route);
+          }
         }
-        const legs = Math.max(2, Math.round(j.len / 1.5));
+        const legs = Math.max(2, Math.round(j.len / (frame ? 2 : 1.65)));
         for (let i = 0; i <= legs; i++) {
-          const p = P[Math.round(lerp(1, n - 1, i / legs))];
-          if (p[1] - p[3] > 0.12) M.bar("paint", [p[0], p[3] - 0.3, p[2]], [p[0], p[1] - 2 * r, p[2]], 0.12, 0.12, C.slate);
+          const a = Math.round(lerp(1, n - 1, i / legs)), p = P[a];
+          if (p[1] - p[3] < 2 * r + .04) continue;
+          const depth = p[1] - 2 * r;
+          M.bar("paint", [p[0], p[3] - .24, p[2]], [p[0], depth, p[2]], pipe ? .21 : .12, .13, C.slate);
+          if (frame && i < legs) {
+            const next = P[Math.round(lerp(1, n - 1, (i + 1) / legs))];
+            M.bar("paint", [p[0], depth - .11, p[2]], [next[0], Math.max(next[3] - .1, next[1] - .91), next[2]], .08, .08, route);
+          }
+          if (pipe) {
+            M.slab("paint", p[0], depth - .11, p[2], .46, .19, .24, Math.atan(j.m), route);
+            M.slab("steel", p[0], p[3], p[2], .66, .08, .42, Math.atan(j.m), C.alu);
+          }
         }
       }
     }
@@ -201,6 +221,12 @@ export function course(ctx) {
       if (pts.length > 1) stripe(pts, wide);
     };
     across(DROP.half - 1, DROP.edge - 0.35);
+    for (const j of JIBS) {
+      if (j.kind === "hubba") continue;
+      const w = j.wide - .35;
+      across(w, j.lip, .15, j.mid);
+      for (const side of [-1, 1]) along(z => j.mid(z) + side * w, j.lip - 4, j.lip, .1);
+    }
     for (const J of [...JUMPS, SPINE]) {
       const lip = [], knuckle = [];
       for (let i = 0; i <= 100; i++) {
@@ -218,27 +244,49 @@ export function course(ctx) {
         along((z) => J.mid(z) + d, J.kick, J.lipAt(d) - 0.35, 0.16);
         along((z) => J.mid(z) + sign * (J.width(sign, z) - 0.6), J.land0, J.land1, 0.16, 1.5);
       }
-      if (J !== SPINE) {
-        const split = J.wK / 2;
-        along((z) => J.mid(z) + split, J.kick - 6, J.lipAt(split) - 0.35, 0.17, 1.5);
-      }
-      // A pair of angled approach marks points towards the wide side landing.
-      for (const d of [-1.8, 1.8]) {
-        const x = J === SPINE ? 0 : J.wK / 2 + 4;
-        along((z) => J.mid(z) + x + d + 0.31 * (z - J.kick), J.kick - 9, J.kick, 0.18, 1.35);
+    }
+    // Sight the coping and the transition from either side of the trough.
+    for (const side of [-1,1]) {
+      const rim = PIPE.x + side * PIPE.half;
+      along(() => rim + side * .34, PIPE.start - 9, PIPE.end + 7, .38);
+      for (let z = PIPE.start; z < PIPE.end; z += 14) {
+        const cross = [];
+        for (let u = PIPE.floor; u < PIPE.half; u += .2) cross.push([PIPE.x + u*side, z]);
+        stripe(cross,.105,"#297ba5");
       }
     }
-    for (const j of JIBS) if (j.kind !== "hubba") across(j.stairs ? 3.3 : j.wide, j.z - 0.32, 0.17, j.mid);
-    for (const dir of [-1, 1]) {
-      along((z) => parkX(z) + dir * (1.5 + 0.24 * (z - 128)), 128, 162, 0.19, 2);
+    // Dyed shoulders show the shape of each roll-on from uphill, before
+    // the rider can see over the lip to the steel or the landing.
+    for (const j of JIBS) if (j.kind !== "hubba") {
+      const w = j.stairs ? 4.3 : j.wide, tint = LINES.find(l => l.id === j.track).color;
+      for (const sign of [-1, 1]) {
+        const pts = [];
+        for (let a = -10; a <= .01; a += .5) {
+          pts.push([j.mid(j.z + a) + sign * (w - .26 + .008 * a * a), j.z + a]);
+        }
+        pts.push([j.mid(j.z) + sign * .61, j.z]);
+        stripe(pts, .115, tint);
+      }
+    }
+    // The start identifies the three choices. Beyond that, let riders
+    // read the terrain, the coloured lips and the steel itself.
+    for (const line of LINES) {
+      for (let z = 142; z < 174; z += 5) {
+        const pts = [];
+        for (let i = 0; i <= 5; i++) {
+          const u = z + i * .4;
+          pts.push([routeX(line.id, u), u]);
+        }
+        stripe(pts, .24, line.color);
+      }
     }
     across(CORRAL, PARK.finish, 0.4);
-    along((z) => (apart(z) > 0 ? null : moundX(z)), PARK.top + 8, PARK.end - 4, 0.1, 3);          // the crest of the ridge, dashed: here you may cross
+
 
     // ---------- the nets and the banners down the far side, behind the berm ----------
     // Banners where the cameras would be: the start, beside every jump and all the way round the corral. Net between.
     const cloth = (z) => z < STAGE.gate.z + 6 || z > PARK.end - 9 || JUMPS.some((J) => z > J.lip - 8 && z < J.land0 + 7);
-    const fenced = (z) => z < STAGE.gate.z + 20 || z > PARK.end - 30 || JUMPS.some((J) => z > J.lip - 24 && z < J.land0 + 30);
+    const fenced = (z) => z < STAGE.gate.z + 16 || z > PARK.end - 18;
     const post = (x, z) => M.tube("paint", [x, G(x, z) - 0.25, z], [x, G(x, z) + 1.42, z], 0.03, C.blue, 6, false);
     // one length between two posts. nx, nz: the way its face looks (into the course). run: how far along the fence A is, so the
     // words carry on unbroken from one length to the next even where the fence bends in to the finish
@@ -252,7 +300,7 @@ export function course(ctx) {
       } else M.quad("net", [L[0], gl + 0.1, L[1]], [R[0], gr + 0.1, R[1]], [R[0], gr + 1.34, R[1]], [L[0], gl + 1.34, L[1]], C.snow, at, at + len);
     };
     // the fence stands just past the furthest you can ride, so nobody ever reaches it
-    const z0 = PARK.top - 2, z1 = PARK.stop + 3.5, n = Math.round((z1 - z0) / 4), edge = (z) => rightEdge(z) - bankRoom(z, -1) - 0.9;
+    const z0 = PARK.top - 2, z1 = PARK.stop + 3.5, n = Math.round((z1 - z0) / 4), edge = (z) => rightLimit(z) - 0.9;
     for (let i = 0, run = 0; i <= n; i++) {
       const za = lerp(z0, z1, i / n), zb = lerp(z0, z1, (i + 1) / n);
       const on = i < n && fenced((za + zb) / 2);
@@ -387,7 +435,7 @@ export function course(ctx) {
     // All three bilingual plaques share an atlas in the same draw call.
     const labels = [
       [168, "Street stairs", "\u30b9\u30c6\u30a2"],
-      [SPINE.lip - 60, "Giant Quarter-Hip", "\u30b8\u30e3\u30a4\u30a2\u30f3\u30c8\u30d2\u30c3\u30d7"],
+      [SPINE.lip - 60, "Banked hip", "\u30d2\u30c3\u30d7"],
       [650, "A-frame", "A\u30d5\u30ec\u30fc\u30e0"]
     ];
     const atlas = board(4, 3, (g, W, H) => {

@@ -21,8 +21,7 @@ export const DEFAULT_TUNING = {
   stemAmbience: param(audio, "Ambience", 1, 0, 1.5, .01),
   stemCarve: param(audio, "Carve", 1, 0, 1.5, .01),
   stemWind: param(audio, "Wind", 1, 0, 1.5, .01),
-  stemImpacts: param(audio, "Impacts", 1, 0, 1.5, .01),
-  stemMusic: param(audio, "Music", .55, 0, 1.5, .01)
+  stemImpacts: param(audio, "Impacts", 1, 0, 1.5, .01)
 };
 
 export function clampTuning(patch = {}) {

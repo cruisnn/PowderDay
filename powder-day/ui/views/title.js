@@ -1,6 +1,6 @@
 // Website-first 3D interactive Love of Powder hub floating over the live mountain backdrop.
 // Visitors can jump straight into Films, Shot-Glass Sill, Our Story, or Snow & Board in 1 click,
-// or open Drop In to ride the chairlift, customise a rider, or roam the village and lodge.
+// or open Powder Day to ride the chairlift, customise a rider, or roam the village and lodge.
 import { h, num } from "../parts/dom.js";
 import { symbol } from "../parts/symbols.js";
 import { thumb } from "./films.js";
@@ -28,7 +28,7 @@ export function titleView(ctx, { phase }) {
   let mood = "bluebird";
 
   // Top nav controls
-  const dropWord = h("span.hub-drop-word", null, ready ? "Drop In" : "3D Loading");
+  const dropWord = h("span.hub-drop-word", null, ready ? "Powder Day" : "Loading");
   const dropPct = h("span.hub-drop-pct.lop-num", null, ready ? "" : "0%");
   const dropBtn = h("button.hub-cta", {
     type: "button",
@@ -36,11 +36,6 @@ export function titleView(ctx, { phase }) {
     "aria-controls": "hub-launcher",
     onclick: () => toggleLauncher()
   }, dropWord, dropPct, symbol("down"));
-
-  const gearNav = h("button.hub-nav-link", {
-    type: "button",
-    onclick: () => goGame("start")
-  }, "Rider Gear");
 
   const cleanBtn = h("button.hub-chip.hub-clean-btn", {
     type: "button",
@@ -54,13 +49,15 @@ export function titleView(ctx, { phase }) {
     }
   }, "Hide UI");
 
+  const shortMood = {bluebird: "Bluebird", storm: "Storm", dusk: "Dusk"};
   const moodButtons = MOODS.map(([id, label]) =>
     h("button.hub-chip.hub-mood-btn", {
       type: "button",
       "data-mood-opt": id,
+      "aria-label": label,
       "aria-pressed": String(id === mood),
       onclick: () => setMood(id)
-    }, label)
+    }, h("span.hub-long", null, label), h("span.hub-short", null, shortMood[id]))
   );
 
   function setMood(next) {
@@ -81,12 +78,12 @@ export function titleView(ctx, { phase }) {
     "aria-valuemax": 100,
     "aria-valuenow": 0,
     hidden: ready
-  }, h("span.hub-preload-label", null, "3D Mountain loading ", preloadPct), h("span.hub-preload-track", null, preloadBar));
+  }, h("span.hub-preload-label", null, "Mountain ", preloadPct), h("span.hub-preload-track", null, preloadBar));
 
-  // Drop In quick-launch drawer (non-intrusive)
+  // Powder Day launcher
   function goGame(action) {
     if (!ready) {
-      ctx.say?.("Still loading the 3D mountain. All website sections are ready now.");
+      ctx.say?.("The mountain is loading. You can watch the films while you wait.");
       return;
     }
     if (action === "village") {
@@ -104,7 +101,7 @@ export function titleView(ctx, { phase }) {
     hidden: true
   },
     h("div.hub-launcher-head", null,
-      h("span.lop-sign", null, "Drop into the 3D Mountain"),
+      h("span.lop-sign", null, "Powder Day"),
       h("button.hub-launcher-close", { type: "button", "aria-label": "Close launcher", onclick: () => toggleLauncher(false) }, "Close ", symbol("close"))),
     h("div.hub-launcher-grid", null,
       h("button.hub-launch-card.hub-launch-card--primary", { type: "button", onclick: () => goGame("ride") },
@@ -138,21 +135,18 @@ export function titleView(ctx, { phase }) {
 
   // Live hero preview cards
   const glassStat = h("strong.hub-card-metric.lop-num", null, glassCountText());
-  const progressMeta = h("span.lop-num", null,
-    save.data.rides + (save.data.rides === 1 ? " ride" : " rides") + " · " + save.stampCount() + " of 5 stamps");
-
+  const filmMedia = h("div.hub-card-media", null,
+    h("span.hub-card-play", { "aria-hidden": "true" }, symbol("play")),
+    h("span.hub-card-tag", null, content.FILMS.length + " films"));
   const filmsCard = h("button.hub-card.hub-card--film", {
     type: "button",
     onclick: () => ctx.open("lodge")
   },
-    h("div.hub-card-media", null,
-      thumb(featuredFilm, "hub-card-thumb", true),
-      h("span.hub-card-play", { "aria-hidden": "true" }, symbol("play")),
-      h("span.hub-card-tag", null, content.FILMS.length + " films")),
+    filmMedia,
     h("div.hub-card-body", null,
       h("span.hub-card-eyebrow", null, "Blaize Kelly Films"),
       h("strong.hub-card-title", null, featuredFilm.title),
-      h("span.hub-card-note", null, "Open cinema theater · Hokkaido & deep powder")));
+      h("span.hub-card-note", null, "Watch the film")));
 
   const sillCard = h("button.hub-card", {
     type: "button",
@@ -162,7 +156,7 @@ export function titleView(ctx, { phase }) {
       h("span.hub-card-eyebrow", null, "The Windowsill Passport"),
       glassStat,
       h("span.hub-card-note", null, "Track every mountain skied worldwide"),
-      h("span.hub-sync-pill", null, "Synced with the 3D Lodge")));
+      h("span.hub-sync-pill", null, "View collection")));
 
   const snowCard = h("button.hub-card", {
     type: "button",
@@ -185,8 +179,7 @@ export function titleView(ctx, { phase }) {
       h("button.hub-nav-link", { type: "button", onclick: () => ctx.open("lodge") }, "Films"),
       h("button.hub-nav-link", { type: "button", onclick: () => ctx.open("shelf") }, "Shot-Glass Sill"),
       h("button.hub-nav-link", { type: "button", onclick: () => ctx.open("story") }, "Our Story"),
-      h("button.hub-nav-link", { type: "button", onclick: () => ctx.open("board") }, "Snow & Board"),
-      gearNav),
+      h("button.hub-nav-link", { type: "button", onclick: () => ctx.open("board") }, "Snow & Board")),
     h("div.hub-header-actions", null,
       h("button.hub-icon-btn", {
         type: "button",
@@ -197,17 +190,12 @@ export function titleView(ctx, { phase }) {
 
   const hero = h("div.hub-hero", null,
     h("div.hub-hero-copy", null,
-      h("p.hub-eyebrow", null, "Hokkaido Films · Resort Passport · Live 3D Mountain"),
+      h("p.hub-eyebrow", null, "Blaize Kelly / Ski films"),
       h("h1.hub-title.lop-headline", { tabindex: "-1" }, "Love of Powder"),
-      h("p.hub-subtitle", null, "Explore Blaize Kelly's films, track 29 resort shot glasses, read our story, and check today's snow report right over the live 3D peaks. Drop into Powder Day whenever you feel like a lap."),
       h("div.hub-hero-ctas", null,
-        h("button.lop-btn.hub-primary-btn", { type: "button", onclick: () => toggleLauncher(true) }, "Drop In (Play Powder Day)"),
-        h("button.lop-btn.lop-btn--quiet.hub-secondary-btn", { type: "button", onclick: () => ctx.open("lodge") }, "Watch Films"),
-        h("button.lop-btn.lop-btn--quiet.hub-secondary-btn", { type: "button", onclick: () => ctx.open("shelf") }, "Open Shot-Glass Sill")),
-      h("div.hub-meta-row", null,
-        h("span.hub-sync-pill", null, "Live 3D Lodge synced"),
-        progressMeta)),
-    h("div.hub-cards", { role: "region", "aria-label": "Explore Love of Powder" }, filmsCard, sillCard, snowCard));
+        h("button.lop-btn.hub-primary-btn", { type: "button", onclick: () => ctx.open("lodge") }, symbol("play"), "Watch films"),
+        h("button.lop-btn.lop-btn--quiet.hub-secondary-btn", { type: "button", onclick: () => ctx.open("story") }, "Our story"))));
+  const cards = h("div.hub-cards", { role: "region", "aria-label": "Explore Love of Powder" }, filmsCard, sillCard, snowCard);
 
   const toolbar = h("div.hub-canvas-bar", { role: "group", "aria-label": "3D backdrop controls" },
     h("div.hub-moods", { role: "group", "aria-label": "Backdrop mood" }, moodButtons),
@@ -219,16 +207,21 @@ export function titleView(ctx, { phase }) {
     "aria-label": "Love of Powder",
     "data-mood": mood,
     "data-clean": "no",
+    "data-arrival": "waiting",
     "data-ready": ready ? "yes" : "no"
   },
     tint,
-    header,
-    launcher,
-    h("main.hub-main", { id: "top" }, hero),
-    h("footer.hub-footer", null,
-      toolbar,
-      preloadPill,
-      h("p.hub-key-hint", null, "Press ", h("kbd", null, "Esc"), " to close any open panel")));
+    h("div.hub-stage", null,
+      header,
+      launcher,
+      h("main.hub-main", { id: "top" }, hero),
+      h("footer.hub-footer", null,
+        toolbar,
+        preloadPill,
+        h("button.hub-more", { type: "button", onclick: () => cards.scrollIntoView({ block: "end", behavior: ctx.calm() ? "instant" : "smooth" }) },
+          "Explore", symbol("down")),
+        h("p.hub-key-hint", null, "Hokkaido, Japan"))),
+    cards);
 
   const paintLoad = (p) => {
     const pc = Math.round(Math.max(0, Math.min(1, p || 0)) * 100);
@@ -238,35 +231,45 @@ export function titleView(ctx, { phase }) {
     if (!ready) dropPct.textContent = pc + "%";
   };
 
+  // The ski spray cues the reveal. Keep navigation live even if the 3D
+  // scene is paused or we're running the standalone site preview.
+  let fallback;
+  const reveal = () => {
+    clearTimeout(fallback);
+    el.setAttribute("data-arrival", "shown");
+  };
+  off.push(game.on("reveal", reveal), () => clearTimeout(fallback));
+
   const setReady = (announce) => {
+    // Direct runs also create this view briefly behind the loading screen.
+    // Request the poster only if the player actually reaches the title.
+    filmMedia.append(thumb(featuredFilm, "hub-card-thumb", true));
+    if (typeof window === "undefined" || ctx.calm?.()) reveal();
+    else if (!game.S) fallback = setTimeout(reveal, 700);
     ready = true;
     paintLoad(1);
     el.classList.add("is-ready");
     el.setAttribute("data-ready", "yes");
     preloadPill.hidden = true;
-    dropWord.textContent = "Drop In";
+    dropWord.textContent = "Powder Day";
     dropPct.textContent = "";
-    gearNav.removeAttribute("aria-disabled");
-    if (announce) ctx.say?.("3D mountain ready. Click Drop In anytime to play Powder Day.");
+    if (announce) ctx.say?.("Powder Day is ready.");
   };
 
   if (ready) {
     setReady(false);
   } else {
-    gearNav.setAttribute("aria-disabled", "true");
     paintLoad(game.state.loaded || 0);
     off.push(game.on("load", ({ p }) => paintLoad(p)));
   }
 
   off.push(save.on((_, what) => {
     if (what === "glasses" || what === "reset") glassStat.textContent = glassCountText();
-    if (what === "rides" || what === "stamps" || what === "reset") {
-      progressMeta.textContent = save.data.rides + (save.data.rides === 1 ? " ride" : " rides") + " · " + save.stampCount() + " of 5 stamps";
-    }
   }));
 
   if (typeof addEventListener === "function" && typeof removeEventListener === "function") {
     const onKey = (e) => {
+      if (e.key === "Escape" && ready) reveal();
       if (e.key === "Escape" && launcherOpen) {
         e.preventDefault();
         toggleLauncher(false);

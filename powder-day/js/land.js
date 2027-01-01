@@ -279,7 +279,8 @@ function piste(x, z) {
 function wild(x, z) {
   // Leave a grid cell beyond the rideable edge before blending the cut
   // back into the mountain. Even the outermost floor triangles stay level.
-  const edge = Math.abs(x - parkX(z)) - parkHalf(z) - 2;
+  const d = x - parkX(z);
+  const edge = Math.abs(d) - parkHalf(z) - 2 - (d < 0 ? 49 * smooth(156, 236, z) * (1 - smooth(565, 689, z)) + 33 * smooth(94, 180, z) * (1 - smooth(935, 1100, z)) : 0);
   const bench = smooth(54, 92, z) * (1 - smooth(1140, 1240, z)) * (1 - smooth(6, 24, edge));
   if (bench === 1) return base(z);
   const ax = Math.abs(x - axisX(z));
@@ -372,6 +373,12 @@ export const LIFT = (() => {
   // the first and last are the stations: their rope height is fixed by the building, so only towers are raised
   // the pack's loading deck is 3.6 m under the rope, so 4.3 leaves it one step above the snow instead of up on a plinth
   const heights = us.map((u, k) => (k === 0 || k === us.length - 1 ? 4.3 : 12));
+  // The final landing runs under this span. Keep chair footrests above
+  // the new landing shoulder, including the low point of the cable.
+  for (let k = 1; k + 1 < us.length; k++) {
+    const z = at(us[k]).z;
+    if (z >= 944 && z <= 1176) heights[k] += 15;
+  }
   const ground = (u) => { const p = at(u); return heightAt(p.x, p.z); };
   // raise towers until the rope clears the snow everywhere
   for (let pass = 0; pass < 6; pass++) {

@@ -193,9 +193,13 @@ function createSpray(lite, groundAt) {
     const up = (1.2 + edge * 2.6 + v * 0.07) * lerp(0.6, 1, deep) * lerp(1, 0.55, ice) * lerp(1, 1.25, powder);
     const bulk = (0.5 + rnd() * 1.1 + edge * 0.8) * (thin ? 0.3 : 1) * lerp(1, 0.45, ice) * lerp(1, 1.45, powder);
     const hang = (0.7 + rnd() * 1.2) * (thin ? 0.45 : 1) * lerp(1, 0.55, ice) * lerp(1, 1.35, powder);
+    const plume = (1 + (k.plume || 0) * .95) * (k.sprayScale ?? 1);
+    // A hard edge fans the snow outwards before the fine crystals rise.
+    const fan = k.fan || 0;
+    const scatter = fan ? 1 + fan * (rnd() * 2.3 - .45) : 1;
     if (!thin || rnd() < 0.5) puff(x, y + (thin ? 0.02 : 0.1) + rnd() * 0.15, z,
-      lx * out * push + fx * fwd + (rnd() - 0.5) * 1.2, 0.5 + rnd() * up, lz * out * push + fz * fwd + (rnd() - 0.5) * 1.2,
-      bulk, hang, old);
+      lx * out * push * scatter + fx * fwd + (rnd() - 0.5) * 1.2, 0.5 + rnd() * up * plume * (1 - .49 * fan), lz * out * push * scatter + fz * fwd + (rnd() - 0.5) * 1.2,
+      bulk * plume, hang, old);
     // the wave that rolls along at shin height with the rider, so the legs come up out of the snow rather than through it
     if (deep > 0.3 && ice < 0.45 && old < 0.45) {
       const f = 0.75 - rnd() * 0.8 - back, s = (rnd() - 0.5) * 0.75, i = next, keep = v * (0.93 + rnd() * 0.04);
@@ -588,6 +592,8 @@ const _c = new THREE.Color();
 export function fx(ctx) {
   const lite = !!ctx.lite;
   const spray = createSpray(lite, ctx.groundAt);
+  const partnerSpray = createSpray(true, ctx.groundAt);
+  ctx.scene.add(partnerSpray.points);
   const flakes = cloud(lite ? 3200 : 9000, [56, 36, 56], FLAKE_VS, FLAKE_FS, { uSnow: { value: 0 }, uSoft: { value: 0.5 }, uWind: { value: new THREE.Vector3(0.9, 0, 0.35) }, uFlake: { value: new THREE.Color() } }, 20);
   const dust = cloud(lite ? 500 : 1300, [40, 24, 40], DUST_VS, DUST_FS, { uDust: { value: 0 } }, 21, THREE.AdditiveBlending);
   const sparks = createSparks(lite);
@@ -603,6 +609,7 @@ export function fx(ctx) {
     update(S, E, camera, time, dt) {
       const view = pretend === pretend && S.skier ? { ...S, skier: { ...S.skier, lean: pretend } } : S;
       spray.update(view, E, dt);
+      if (S.partner || partnerSpray.count()) partnerSpray.update({ skier: S.partner }, E, dt);
       sparks.update(view, E, dt, ctx.groundAt);
       streaks.update(view, ctx.groundAt);
       spindrift.update(view, E, camera);
@@ -614,7 +621,7 @@ export function fx(ctx) {
       // a flake is lit by the whole sky, and a little by the sun when there is one
       FU.uFlake.value.copy(E.zen).lerp(E.hor, 0.6).multiplyScalar(E.skyI * E.amb * 1.5).add(_c.copy(E.sunCol).multiplyScalar(E.sunI * 0.12));
       DU.uDust.value = E.dust * E.sunAmt; dust.visible = DU.uDust.value > 0.01;
-      part.stats = { spray: spray.count() };
+      part.stats = { spray: spray.count(), partnerSpray: partnerSpray.count() };
     }
   };
   return part;

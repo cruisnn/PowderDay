@@ -66,12 +66,19 @@ for (const J of [...JUMPS, SPINE]) for (const d of [-J.right - 0.8, J.left + 0.8
 }
 
 // --- the finish ---
-put("sign_post", 6.5, 1398, 0, { key: "sign-finish" });
-for (let z = 1354; z <= 1394; z += 4) for (const s of [-1, 1]) put("fence_run", mid(z) + s * 14.5, z, Math.PI / 2, { sink: 0.05 });
+put("sign_post", FINISH.x + 6.5, FINISH.z + 11, 0, { key: "sign-finish" });
+for (let z = FINISH.z - 33; z <= FINISH.z + 7; z += 4) for (const s of [-1, 1]) put("fence_run", mid(z) + s * 14.5, z, Math.PI / 2, { sink: 0.05 });
+// The upper edge of the village comes to the timing lane. Leave a clear
+// path from the finish through to the patio, away from the lift.
+put("cabin_A", FINISH.x + 21, FINISH.z + 25, -2.25, { r: 6.5, sink: .48 });
+put("cabin_B", FINISH.x - 31, FINISH.z + 35, 2.18, { r: 6, sink: .5 });
+put("ski_cluster_A", FINISH.x + 16, FINISH.z + 20, -2.3);
+put("lamp_post", FINISH.x - 17, FINISH.z + 14, 1.67);
+put("lamp_post", FINISH.x + 14, FINISH.z + 12, -1.55);
 
 // --- the village ---
 export const PATIO = { x: -70, z: 1452, yaw: 0 };
-export const LODGE = put("lodge", -54, 1456, -1.35, { r: 11, sink: 0.5, key: "lodge" });
+export const LODGE = put("lodge", -54, 1456, -1.35, { r: 11, sink: 0.08, key: "lodge" });
 export const TRAIL_BOARD = { x: 13, z: 62, yaw: Math.PI - .32 };
 const onLodge = (model, lx, lz, o) => { const p = from(LODGE, lx, lz); return put(model, p.x, p.z, LODGE.yaw, o); };
 onLodge("vending", 6.2, 6.1, { key: "vending" });
@@ -166,7 +173,7 @@ const CLEAR = LIST.filter((p) => p.r > 0).map((p) => ({ x: p.x, z: p.z, r2: (p.r
 CLEAR.push({ x: LIFT.bottom.x, z: LIFT.bottom.z + 2, r2: 19 ** 2 }, { x: LIFT.top.x, z: LIFT.top.z, r2: 19 ** 2 });
 for (const s of [STAGE.tower, STAGE.screen]) CLEAR.push({ x: s.x, z: s.z, r2: (s.r + 3) ** 2 });   // the judges' tower and the scoreboard stand in the trees beside the course
 export function blocked(x, z) {
-  if (z > 1350) {
+  if (z > FINISH.z) {
     const wob = (fbm(x / 34 + 2.1, z / 34 - 7.3, 2) - 0.37) * 24;          // a ragged edge, not a ruled one
     if (Math.hypot(x - PATIO.x, z - PATIO.z) < 38 + Math.max(0, wob)) return true;
     if (seg(x, z, FINISH.x, FINISH.z, -64, 1434) < 21) return true;
@@ -206,9 +213,9 @@ function along(ways, x, z) {
 }
 export function packed(x, z) {
   if (z < 130) return z > -12 ? along(TOP_WAYS, x, z) : 0;
-  if (z < 1380) return 0;
+  if (z < FINISH.z - 7) return 0;
   const square = 1 - smooth(17, 21, Math.hypot(x - PATIO.x, z - PATIO.z));
-  return Math.max(square, along(WAYS, x, z) * smooth(1380, 1396, z));
+  return Math.max(square, along(WAYS, x, z) * smooth(FINISH.z - 7, FINISH.z + 9, z));
 }
 
 // ---------- the town square ----------

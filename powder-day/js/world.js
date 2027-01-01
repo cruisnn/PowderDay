@@ -6,6 +6,7 @@ import { G, createAtmos } from "./atmos.js";
 import { groundAt, groundNormal, buildTerrain, bakeHorizon } from "./terrain.js";
 import { createFar } from "./far.js";
 import { createSnow } from "./snow.js";
+import { helmet } from "./helmet.js";
 import { createPost } from "./post.js";
 
 const on = (x, z, h = 0) => groundAt(x, z) + h;
@@ -18,6 +19,7 @@ export function createWorld(canvas, opts = {}) {
   const camera = new THREE.PerspectiveCamera(58, 1, 0.25, 26000);
   const atmos = createAtmos(renderer, scene, camera, { lite });
   const post = createPost(renderer, { lite, deferBloom: !opts.keep });
+  const riderView = helmet(scene, post.final.uniforms, G.uSunDir.value);
   const snow = createSnow({ lite });
   bakeHorizon();
   const terrain = buildTerrain(snow.material, { lite });
@@ -76,6 +78,7 @@ export function createWorld(canvas, opts = {}) {
     // held still, a hair above nothing: at exactly 0 the rider would jump to the end of whatever move they are in the middle of
     const dt = view.hold ? 1e-9 : last ? Math.min(0.1, Math.max(0, time - last)) : 0; last = time;
     for (const q of parts) if (q.update && (!indoor || q.name === "lodge")) q.update(S, E, camera, time, dt);
+    riderView(S, camera, dt, E);
     snow.line.flush();
 
     const u = post.final.uniforms;

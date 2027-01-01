@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Powder Day: the gate check on its own</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Saira:wdth,wght@75..100,500..800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" sizes="512x512" href="../../../assets/brand/icon-512.png">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="./gate.css">
+<style>
+  html, body { margin: 0; min-height: 100%; background: var(--hokkaido-night); }
+  #out { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1rem; text-align: center; }
+</style>
+</head>
+<body>
+<!--
+  Open any state directly:
+    ?station=kit | forecast | partner | beacon | rules   go straight to a station
+    ?view=door | card | back                             go straight to a page of the hut
+    ?stamps=0..5                                         start with that many stamps, in a throwaway store
+    ?motion=calm                                         reduced motion
+    ?storage=blocked                                     as if the browser refused to store anything
+  With no stamps in the address it uses the same store as the game, in this browser.
+-->
+<div id="out" class="lop-on-dark" hidden><p class="lop-body" id="said"></p><button type="button" class="lop-btn" id="again">Open the hut again</button></div>
+<div id="ui"></div>
+<script type="module">
+  import * as safety from "../../../shared/safety.js";
+  import * as content from "../../../shared/content.js";
+  import { createSave, STAMP_IDS } from "../../../shared/save.js";
+  import { mountGateCheck } from "./gate.js";
+
+  const q = new URLSearchParams(location.search);
+  const box = new Map(), throwaway = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  const save = createSave(q.get("storage") === "blocked" ? blocked : q.has("stamps") ? throwaway : undefined);
+  STAMP_IDS.slice(0, Math.min(5, Math.max(0, Number(q.get("stamps")) || 0))).forEach((id) => save.stamp(id));
+
+  const reduced = q.get("motion") === "calm" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const out = document.getElementById("out"), again = document.getElementById("again");
+  const open = (start) => {
+    out.hidden = true;
+    window.gate = mountGateCheck(document.getElementById("ui"), { safety, content, save, reduced, start, onClose: ({ unlocked }) => { document.getElementById("said").textContent = unlocked ? "You left the hut. The gate in this game is unlocked." : `You left the hut with ${save.stampCount()} of 5 stamps.`; out.hidden = false; again.focus(); } });
+  };
+  again.onclick = () => open("door");
+  window.save = save;
+  open(q.get("station") || q.get("view") || "door");
+</script>
+</body>
+</html>

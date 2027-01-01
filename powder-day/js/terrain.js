@@ -3,10 +3,10 @@
 import * as THREE from "three";
 import { clamp, lerp, smooth, fbm, grid, Z_MIN, Z_MAX, X_HALF } from "./land.js";
 import { G, SUN_AZ } from "./atmos.js";
-import { groomed, clearance, shoulder, surfaceAt, skiedOut, raked } from "./course.js";
-import { packed, PATIO } from "./places.js";
+import { RUNS, groomed, clearance, shoulder, surfaceAt, skiedOut, raked } from "./course.js";
+import { packed, PATIO, ROCKS } from "./places.js";
 import { lift, PATCHES } from "./park.js";
-import { rise, HIT_PATCHES } from "./hits.js";
+import { rise, HIT_PATCHES, ribHeight, opening } from "./hits.js";
 
 const { xs, nx, nz, dz, ys } = grid;
 function col(x) {
@@ -55,10 +55,85 @@ export function bumps(x, z) {
   if (off > 0) h += (fbm(x / 7.5 + 6.6, z / 9.5 - 2.7, 2) - 0.46) * 0.32 * off;
   return h * (1 - calm) * smooth(84, 130, z) * (1 - smooth(1290, 1330, z)) * (1 - smooth(24, 34, c));
 }
+// Above the birches a convex shoulder rolls into a steep central chute.
+// Long ribs rise out of the same face on either side and fade under the
+// powder below. Leave the station and the maintained trail untouched.
+function headwall(x, z) {
+  if (z < 107 || z > 565 || x < 32) return 0;
+  const d = x - RUNS.gate.centre(z), w = Math.abs(d);
+  if (w > 68) return 0;
+  const roll = -14 * smooth(132, 183, z) * (1 - smooth(215, 532, z));
+  const spine = 17 + 4 * Math.sin(z * 0.044 + (d > 0 ? 0 : 2));
+  const ribs = (5.5 + 2.2 * Math.cos(z * 0.047 + d * 0.1))
+    * smooth(4, spine, w) * (1 - smooth(spine, 42, w));
+  return smooth(107, 136, z) * (1 - smooth(300, 565, z)) * smooth(0, 17, clearance(x,z))
+    * (roll * (1 - smooth(10, 68, w)) + ribs + ribHeight(d, z));
+}
+
+// Sweeping shoulders run out of the forest and end in the cliff bands.
+// Each crest curves in towards the line, then fans out downhill.
+// [uphill end, crest, downhill end, side, height, nearest crest offset]
+const SPURS = [
+  [356, 468, 535, -1, 3.6, 22],
+  [430, 554, 662, 1, 7.8, 19],
+  [543, 681, 737, -1, 5.4, 17],
+  [724, 794, 844, -1, 3.5, 24],
+  [744, 853, 978, 1, 6.6, 18],
+  [869, 923, 990, -1, 3.1, 21],
+  [955, 1033, 1105, -1, 5.8, 19],
+  [1004, 1124, 1186, 1, 5.2, 22]
+];
+function gladeRelief(x, z) {
+  if (z <= 356 || z >= 1186) return 0;
+  const d = x - RUNS.gate.centre(z), w = Math.abs(d);
+  if (w >= 70) return 0;
+  const clear = smooth(2, 22, clearance(x, z));
+  if (!clear) return 0;
+  // Long oblique rolls continue across the open snow between spurs.
+  const roll = 1.15 * Math.sin(z / 24 + d / 31) + 0.56 * Math.cos(z / 15 - d / 17);
+  let height = roll * smooth(356, 438, z) * (1 - smooth(1055, 1186, z)) * (1 - smooth(21, 54, w));
+  for (const [start, crest, end, side, high, offset] of SPURS) {
+    if (z <= start || z >= end || d * side <= 3) continue;
+    const t = smooth(start, crest, z) * (1 - smooth(crest, end, z));
+    const ridge = offset + 14 * (1 - t) + 2.7 * Math.sin(z / 23 + side);
+    height += high * t * smooth(3 + 6 * (1 - t), ridge, w) * (1 - smooth(ridge, 68, w));
+  }
+  // Leave the open shoulder between the two rock bands on its original
+  // snow profile. Ease the extra relief back in beyond the clearing.
+  const clearing = smooth(456, 500, z) * (1 - smooth(546, 608, z));
+  return height * clear * (1 - clearing);
+}
+
+function pisteBank(x, z) {
+  const bank = shoulder(x, z);
+  if (!bank || x < RUNS.groomed.centre(z)) return bank;
+  return bank * (1 - 0.94 * opening(z));
+}
+
+// Lee-side snow collects against outcrops. The taper runs much further
+// uphill than downhill, leaving the fractured face exposed.
+const scree = new Map();
+for (const r of ROCKS) for (let i = Math.floor((r.z - 14) / 16); i <= Math.floor((r.z + 5) / 16); i++) {
+  if (!scree.has(i)) scree.set(i, []);
+  scree.get(i).push(r);
+}
+function apron(x, z) {
+  const list = scree.get(Math.floor(z / 16));
+  if (!list) return 0;
+  let y = 0;
+  for (const r of list) {
+    const dz = z - r.z, dx = x - r.x;
+    if (Math.abs(dx) > r.r * 2.5) continue;
+    const d = Math.hypot(dx / (r.r * 2.5), dz / (dz < 0 ? 13 : 4));
+    if (d < 1) y += r.high * 0.48 * (1 - smooth(0, 1, d));
+  }
+  return y;
+}
 // The piste machine irons most of the lumps out of the groomed runs.
 // Level ground (the bench under the top station, the shelf under the hut) is shaped in land.js, where the lift line is worked out too.
 // On top of all that lie the banks along the groomed run (course.js), the slopestyle course with the ridge beside it (park.js) and the natural hits (hits.js).
-export const groundAt = (x, z) => smoothH(x, z) + drift(x, z) * (1 - 0.75 * Math.max(groomed(x, z), packed(x, z))) + bumps(x, z) + shoulder(x, z) + lift(x, z) + rise(x, z);
+export const groundAt = (x, z) => smoothH(x, z) + drift(x, z) * (1 - 0.75 * Math.max(groomed(x, z), packed(x, z)))
+  + bumps(x, z) + pisteBank(x, z) + lift(x, z) + rise(x, z) + headwall(x, z) + gladeRelief(x, z) + apron(x, z);
 export function groundNormal(x, z, out) {
   const e = 0.8, hx = groundAt(x + e, z) - groundAt(x - e, z), hz = groundAt(x, z + e) - groundAt(x, z - e), l = Math.hypot(hx, 2 * e, hz);
   out[0] = -hx / l; out[1] = 2 * e / l; out[2] = -hz / l; return out;

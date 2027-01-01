@@ -6,8 +6,6 @@ import { thumb } from "./films.js";
 const friends = [
   ["Kenta", "Powder Local", "It snowed all night. My tracks from yesterday have completely gone.", "That's Hokkaido for you. I'm heading for the birch glades after breakfast.", "See the snow report", "board"],
   ["Sora", "Film Buff", "Have you seen Blaize's latest film? It's up on the board.", "I came over to check the snow report and ended up watching the whole thing.", "Browse the films", "board"],
-  ["Mina", "First Chair Crew", "I've got time for one more lap before lunch. Want to join me?", "Grab your gear outside. I'll meet you at the chair.", "Head to the square", "door"],
-  ["Haru", "Sill Collector", "See that row by the window? One shot glass from every mountain.", "I like the ones that tell you where they came from before you read the name.", "See the glasses", "sill"]
 ];
 const button = (label, onclick, cls = "lop-btn") => h("button." + cls, { type: "button", onclick }, label);
 
@@ -47,8 +45,10 @@ export function lodgeView(ctx, { phase }) {
   const { game } = ctx, indoor = phase === "lodge", state = game.state;
   const go = id => game.act("interact", { id });
   const prompt = button("", () => go(), "walk-prompt");
+  const seat = button("Sit by the fire", () => go("seat0"), "walk-link");
   const showPrompt = p => {
     prompt.hidden = !p;
+    seat.textContent = state.walk?.seat ? "Stand up" : "Sit by the fire";
     if (p) prompt.replaceChildren(p.label, h("kbd", null, "E"));
   };
   showPrompt(state.walk?.near || null);
@@ -62,7 +62,7 @@ export function lodgeView(ctx, { phase }) {
   }, "walk-link");
   talk.setAttribute("aria-expanded", "false");
 
-  const openGear = () => ctx.open("square", { swap: true });
+  const openGear = () => indoor ? ctx.open("square", { swap: true }) : game.act("gear");
   const siteBox = siteDrawer(ctx);
   const siteBtn = button("Love of Powder Site", () => {
     siteBox.hidden = !siteBox.hidden;
@@ -85,20 +85,20 @@ export function lodgeView(ctx, { phase }) {
     h("div.walk-tools", null,
       siteBtn,
       button("Rider Gear", openGear, "tab"),
-      clipBtn,
+      indoor ? null : clipBtn,
       button("Village Signpost", () => game.act("village"), "tab"),
       h("button.tab", { type: "button", "aria-label": "Settings", onclick: () => ctx.open("settings") }, symbol("dial"))),
     siteBox,
     welcome, leftQuick, prompt, thumbstick(game),
     h("div.walk-bottom", null,
-      h("p.walk-hint", null, "WASD / arrows to walk   ·   Drag or Q / E to look   ·   Esc closes panels"),
+      h("p.walk-hint", null, "WASD to walk   ·   Drag or ← → to look   ·   E to interact"),
       people,
       h("nav.walk-links", { "aria-label": "Quick visits" },
         quick("board", "Notice Board"),
         indoor ? quick("sill", "Shot Glasses") : quick("rack", "Ski Rack"),
-        indoor ? talk : quick("door", "Inside / Outside"),
-        button("Rider Gear", openGear, "walk-link"),
-        indoor ? quick("door", "Inside / Outside") : null,
+        indoor ? talk : quick("door", "Enter Lodge"),
+        indoor ? seat : null,
+        indoor ? quick("door", "Exit Lodge") : null,
         indoor ? button("Chairlift", () => game.act("ride"), "walk-next") : quick("lift", "Chairlift", true))));
 
   const show = id => {
@@ -212,7 +212,7 @@ export function inspectPanel(ctx, { id }) {
     };
     update(!!game.state.walk?.clipped); view.destroy = game.on("clip", update);
     body = h("div.rack-actions", null, clip, park,
-      button("Swap Gear / Colours", () => { game.act("gear"); ctx.open("square", { swap: true }); }, "lop-btn.lop-btn--quiet"));
+      button("Swap Gear / Colours", () => game.act("gear"), "lop-btn.lop-btn--quiet"));
   } else {
     const openPanel = (name) => () => { view.close(true); ctx.open(name); };
     body = h("div.friend-lines", null,

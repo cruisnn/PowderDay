@@ -7,6 +7,7 @@ import { titleView } from "./views/title.js";
 import { lodgeView, inspectPanel } from "./views/lodge.js";
 import { villageView, signpostMenu } from "./views/village.js";
 import { hudView } from "./views/hud.js";
+import { tourPanel } from "./views/tour.js";
 import { summitView } from "./views/summit.js";
 import { hutView } from "./views/hut.js";
 import { finishView } from "./views/finish.js";
@@ -26,7 +27,7 @@ const VIEWS = {
   loading: ["title", titleView], title: ["title", titleView], creator: ["creator", creatorView], base: ["village", villageView], lodge: ["lodge", lodgeView], patio: ["patio", lodgeView], lift: ["lift", hudView],
   top: ["summit", summitView], gate: ["hut", hutView], run: ["run", hudView], finish: ["finish", finishView]
 };
-const PANELS = { inspect: inspectPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel, square: squarePanel,
+const PANELS = { tour: tourPanel, inspect: inspectPanel, settings: settingsPanel, lodge: filmsPanel, shelf: sillPanel, story: storyPanel, board: boardPanel, training: trainingPanel, square: squarePanel,
   signpost: (ctx) => ({ label: "Village Signpost", small: true, el: signpostMenu(ctx) }) };
 const PLACES = ["lodge", "shelf", "story", "square"]; // village places that open a panel when the camera arrives
 
@@ -132,6 +133,7 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
   undo.add(game.on("place", ({ place }) => { if (ready && state.phase === "base") arrive(place); }));
   undo.add(game.on("pause", ({ paused }) => {
     if (!ready) return;
+    if (paused) panels.find(p => p.name === "tour")?.close(true, "pause");
     const up = panels.find((p) => p.name === "settings");
     if (paused && !up) ctx.open("settings", { paused: true, onClosed: () => { if (state.paused) game.act("pause", { on: false }); } });
     else if (!paused && up) up.close();
@@ -146,6 +148,12 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
   // ---------- keys. The engine reads its own steering keys, everything else is ours. ----------
   undo.on(window, "keydown", (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (panels.some(p => p.name === "tour")) return; // Escape belongs to the dialog.
+    if (e.key === "?" && !panels.length && state.phase === "run" && !state.paused && !state.frozen && !state.hike) {
+      e.preventDefault();
+      current?.view.el.querySelector(".tab--tour")?.click();
+      return;
+    }
     if ((e.key === "m" || e.key === "M") && !state.frozen) { const on = save.setting("sound", !save.setting("sound")); say(on ? "Sound on." : "Sound off."); return; }
     if ((e.key === "r" || e.key === "R") && !state.frozen && (state.phase === "run" || state.phase === "finish") && (!panels.length || state.paused)) { e.preventDefault(); game.act("again"); return; }
     if (state.phase !== "run" && state.phase !== "lift") return;

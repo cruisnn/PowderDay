@@ -7,7 +7,7 @@ import { hook } from "./atmos.js";
 const TRACK_N = 2048, TRACK_Z0 = 40, TRACK_Z1 = 1420;
 
 const PARS = /* glsl */`
-uniform sampler2D uTrack; uniform vec2 uTrackZ; uniform float uReveal; uniform float uTrackAmt; uniform float uBoard;
+uniform sampler2D uTrack; uniform vec2 uTrackZ; uniform float uReveal; uniform float uPartnerZ; uniform float uTrackAmt; uniform float uBoard;
 uniform sampler2D uPowder; uniform sampler2D uTrodden; uniform sampler2D uRipple; uniform sampler2D uRock; uniform sampler2D uRockShape; uniform float uScan; uniform vec4 uRider; uniform float uPress;
 vec3 lopFacetA; vec3 lopFacetB; float lopDotA; float lopDotB; float lopFacetMix; float lopGlintAmt; float lopAO; float lopSnow;
 float lopH1( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
@@ -179,16 +179,25 @@ const SURFACE = /* glsl */`
 
 	// --- two ski tracks: never touching, never crossing ---
 	float cut = 0.0, churn = 0.0;
-	if ( near > 0.5 && uTrackAmt > 0.0 && wp.z > uTrackZ.x && wp.z < uReveal ) {
+	if ( near > 0.5 && uTrackAmt > 0.0 && wp.z > uTrackZ.x && wp.z < max( uReveal, uPartnerZ ) ) {
 		float f = clamp( ( wp.z - uTrackZ.x ) * uTrackZ.y, 0.0, 1.0 ) * float( ${TRACK_N - 1} );
 		int i = int( f );
 		vec4 t = mix( texelFetch( uTrack, ivec2( i, 0 ), 0 ), texelFetch( uTrack, ivec2( min( i + 1, ${TRACK_N - 1} ), 0 ), 0 ), f - float( i ) );
+		// Both paths use the same texture and the same snow normal. When the
+		// paths cross, shade the closest occupied groove, even after a pass.
+		float endZ = uReveal, board = uBoard;
+		if ( wp.z < uPartnerZ ) {
+			vec4 p = mix( texelFetch( uTrack, ivec2( i, 1 ), 0 ), texelFetch( uTrack, ivec2( min( i + 1, ${TRACK_N - 1} ), 1 ), 0 ), f - float( i ) );
+			if ( p.a > 0.0 && ( wp.z >= uReveal || t.a == 0.0 || abs( wp.x - p.x ) < abs( wp.x - t.x ) ) ) {
+				t = p; endZ = uPartnerZ; board = 0.0;
+			}
+		}
 		float inv = inversesqrt( 1.0 + t.y * t.y ), d = ( wp.x - t.x ) * inv;
 		d += ( ( lopNoise( vec2( wp.z * 0.31, 3.0 ) ).x - 0.5 ) * 0.2 + ( lopNoise( vec2( wp.z * 1.7, 9.0 ) ).x - 0.5 ) * 0.05 ) * ( 1.0 - 0.7 * groom );
 		if ( abs( d ) < 4.0 ) {
-			float turn = abs( t.z ), start = t.a * ( 1.0 - 0.78 * groom ) * smoothstep( uReveal, uReveal - 1.5, wp.z );
+			float turn = abs( t.z ), start = t.a * ( 1.0 - 0.78 * groom ) * ( 1.0 - smoothstep( endZ - 1.5, endZ, wp.z ) );
 			// two skis leave two grooves, a board leaves one wider band
-			float gap = ( 0.34 + 0.3 * turn ) * ( 1.0 - uBoard ), hw = 0.5 * mix( 0.12 + 0.3 * pow( turn, 1.2 ), 0.27 + 0.22 * turn, uBoard );
+			float gap = ( 0.34 + 0.3 * turn ) * ( 1.0 - board ), hw = 0.5 * mix( 0.12 + 0.3 * pow( turn, 1.2 ), 0.27 + 0.22 * turn, board );
 			float uneven = lopNoise( vec2( wp.z * 0.9, step( 0.0, d ) * 4.0 + 21.0 ) ).x * 0.6 + lopNoise( vec2( wp.z * 3.7, step( 0.0, d ) * 4.0 + 33.0 ) ).x * 0.4;
 			hw *= mix( 0.75, 1.55, uneven ); gap *= 0.85 + 0.35 * lopNoise( vec2( wp.z * 0.23, 51.0 ) ).x;
 			float e = abs( abs( d ) - gap * 0.5 ), q = e / hw, soft = max( fp * 0.7, 0.012 );
@@ -280,10 +289,10 @@ const SURFACE = /* glsl */`
 export function createSnow(opts = {}) {
   // the skier's line as a strip of numbers the snow can read, one set per step down the hill:
   // where the line runs, which way it is heading, how hard the turn is, and whether the skis were on the snow at all
-  const data = new Float32Array(TRACK_N * 4);
-  const track = new THREE.DataTexture(data, TRACK_N, 1, THREE.RGBAFormat, THREE.FloatType);
+  const data = new Float32Array(TRACK_N * 4 * 2);
+  const track = new THREE.DataTexture(data, TRACK_N, 2, THREE.RGBAFormat, THREE.FloatType);
   track.minFilter = track.magFilter = THREE.NearestFilter; track.needsUpdate = true;
-  const U = { uTrack: { value: track }, uTrackZ: { value: new THREE.Vector2(TRACK_Z0, 1 / (TRACK_Z1 - TRACK_Z0)) }, uReveal: { value: TRACK_Z0 }, uTrackAmt: { value: 1 }, uBoard: { value: 0 }, uScan: { value: 0 }, uRider: { value: new THREE.Vector4(0, 0, 0, 1) }, uPress: { value: 0 } };
+  const U = { uTrack: { value: track }, uTrackZ: { value: new THREE.Vector2(TRACK_Z0, 1 / (TRACK_Z1 - TRACK_Z0)) }, uReveal: { value: TRACK_Z0 }, uPartnerZ: { value: TRACK_Z0 }, uTrackAmt: { value: 1 }, uBoard: { value: 0 }, uScan: { value: 0 }, uRider: { value: new THREE.Vector4(0, 0, 0, 1) }, uPress: { value: 0 } };
   // real surfaces, scanned (see assets/scans/CREDITS.md). Until they arrive the snow draws without them.
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); flat.needsUpdate = true;
   const loader = new THREE.TextureLoader();
@@ -303,23 +312,43 @@ export function createSnow(opts = {}) {
     .then(() => { U.uScan.value = 1; }, (e) => { console.warn("scanned surfaces did not load, drawing without them: " + (e && e.message || e)); });
   // the game draws the line as the skier makes it
   const SCALE = (TRACK_N - 1) / (TRACK_Z1 - TRACK_Z0);
-  let dirty = false, lf = -1, lx = 0, ls = 0, lt = 0, la = 0;
-  const set = (i, x, s, t, a) => { data[i * 4] = x; data[i * 4 + 1] = s; data[i * 4 + 2] = t; data[i * 4 + 3] = a; };
-  const line = {
-    z0: TRACK_Z0, z1: TRACK_Z1,
-    clear() { for (let i = 0; i < TRACK_N; i++) data[i * 4 + 3] = 0; lf = -1; dirty = true; U.uReveal.value = TRACK_Z0; },
-    // x: where the skier is, slope: sideways metres per metre downhill, turn: -1..1, a: 1 on the snow, 0 in the air
-    put(z, x, slope, turn, a) {
+  let dirty = false;
+  function makeLine(row, end) {
+    const samples = data.subarray(row * TRACK_N * 4, (row + 1) * TRACK_N * 4);
+    let lf = -1, lx = 0, ls = 0, lt = 0, la = 0;
+    function set(i, x, s, t, a) {
+      const j = i * 4;
+      samples[j] = x; samples[j + 1] = s; samples[j + 2] = t; samples[j + 3] = a;
+    }
+    function clear() {
+      for (let i = 3; i < samples.length; i += 4) samples[i] = 0;
+      lf = -1;
+      end.value = TRACK_Z0;
+      dirty = true;
+    }
+    function put(z, x, slope, turn, a) {
       const f = (z - TRACK_Z0) * SCALE;
       if (f < 0 || f > TRACK_N - 1) return;
-      if (lf < 0 || f < lf) { const i = Math.floor(f); set(i, x, slope, turn, 0); if (i + 1 < TRACK_N) set(i + 1, x, slope, turn, 0); lf = f; lx = x; ls = slope; lt = turn; la = 0; dirty = true; return; }
-      for (let i = Math.floor(lf) + 1; i <= f; i++) {
-        const k = (i - lf) / (f - lf);
-        set(i, lx + (x - lx) * k, ls + (slope - ls) * k, lt + (turn - lt) * k, la + (a - la) * k); dirty = true;
+      if (lf < 0 || f < lf || f - lf > 8) {
+        // A new line, or a re-entry from a different trail.
+        set(Math.floor(f), x, slope, turn, 0);
+        a = 0;
+      } else {
+        for (let i = Math.floor(lf) + 1; i <= f; i++) {
+          const k = (i - lf) / (f - lf);
+          set(i, lx + (x - lx) * k, ls + (slope - ls) * k, lt + (turn - lt) * k, la + (a - la) * k);
+        }
       }
       lf = f; lx = x; ls = slope; lt = turn; la = a;
-      U.uReveal.value = z;
-    },
+      end.value = z;
+      dirty = true;
+    }
+    return { clear, put };
+  }
+  const player = makeLine(0, U.uReveal), partner = makeLine(1, U.uPartnerZ);
+  const line = {
+    z0: TRACK_Z0, z1: TRACK_Z1, put: player.put, partner,
+    clear() { player.clear(); partner.clear(); },
     flush() { if (dirty) { track.needsUpdate = true; dirty = false; } }
   };
   const defines = { LOP_AFTER_DIRECT: "reflectedLight.directSpecular += directLight.color * lopGlint( directLight.direction, geometryViewDir );" };

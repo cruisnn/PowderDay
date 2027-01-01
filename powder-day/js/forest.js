@@ -6,17 +6,26 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clamp, lerp, smooth, fbm, rng, axisX, nearLift, X_HALF, Z_MIN, Z_MAX } from "./land.js";
 import { clearance as open, roomAt, mid, glade as gladeAt, cutAt, RUNS } from "./course.js";
 import { apart, parkX } from "./park.js";
-import { kept } from "./hits.js";
+import { pipeGroom } from "./pipe.js";
+import { pumpDistance } from "./lines.js";
+import { kept, opening } from "./hits.js";
 import { blocked, packed, VILLAGE_TREES } from "./places.js";
 import { G, SUN_AZ } from "./atmos.js";
 import { treeTextures, treeMaterials } from "./treeskin.js";
 import { bakeSheet, cardLayer, cardMaterial, plantFar, NAMES, VIEWS } from "./cards.js";
 
-// Metres clear of the snow you ride. Nothing grows on a jump, where you come down, or along a log. The banks beside the piste are
+// Metres clear of the snow you ride. Nothing grows on a jump or where you come down. The banks beside the piste are
 // ridden too, so it counts from the top of those (and from the back of the course's berms): trunks stand behind, crowns lean over.
 // The short cuts beyond the gate are lanes between the trees, so nothing stands in those either.
+const shoulderCentre = RUNS.gate.centre(528);
+const shoulderSlope = (RUNS.gate.centre(532) - RUNS.gate.centre(524)) / 8;
+const shoulderLine = z => shoulderCentre + (z - 528) * shoulderSlope;
+
 const clearance = (x, z) => {
   if (z > 130 && z < 1280 && Math.abs(x - RUNS.gate.centre(z)) < 4.8) return 0;
+  // Preserve the original open corridor through the birches even though
+  // there is no longer a built lip in its middle.
+  if (z >= 506.5 && z <= 574 && Math.abs(x - shoulderLine(z)) < 7) return 0;
   if (kept(x, z, 1.4) || cutAt(x, z) > 0.02) return 0;
   const c = open(x, z);
   if (c <= 0 || c > 40) return c;
@@ -49,7 +58,18 @@ function readPack(root, mats) {
 function plant(models, ctx) {
   const { lite, groundAt, groundNormal } = ctx, r = rng(20181), n3 = [], out = [];
   const open = blocked; // the village, the road out of it, and anywhere a building stands
-  const add = (name, x, z, s, yaw) => { const m = models.get(name); if (m) out.push({ m, x, z, s, yaw }); };
+  const add = (name, x, z, s, yaw) => {
+    // The separate summit scrub and hand-planted trees must clear the
+    // trail too. Check the final position, including sapling offsets.
+    if (pipeGroom(x,z) > 0 || (z > 195 && z < 605 && x < parkX(z) - 40 && x > -246)) return;
+    if (z > 145 && z < 1050 && x < parkX(z) && (pumpDistance(x, z) < 10 || x > parkX(z) - 45)) return;
+    if (z > 650 && z < 1260 && x > mid(z)) {
+      const edge = x - mid(z) - RUNS.groomed.half(z);
+      if (edge < 32 * opening(z - edge * 0.45)) return;
+    }
+    const m = models.get(name);
+    if (m) out.push({ m, x, z, s, yaw });
+  };
   const BIRCH = ["birch_A", "birch_B", "birch_B", "birch_C", "birch_A", "birch_C"], SPRUCE = ["spruce_A", "spruce_B", "spruce_B", "spruce_C", "spruce_A", "spruce_C"];
   const SMALL = ["sapling_A", "sapling_B", "shrub_A", "shrub_B", "pillow_A", "pillow_A", "sapling_A"];
   const CELL = lite ? 9.2 : 6.8, J = CELL * 0.9;
@@ -71,16 +91,21 @@ function plant(models, ctx) {
       const bowl = upper * (1 - smooth(120, 210, off)) * (1 - isle);   // ... where the view stays open between the runs
       const p = Math.max(wood, park, 0.85 * isle) * lerp(patchy, 0.35 + 0.65 * smooth(0.34, 0.5, fbm(x / 38 + 3, z / 38, 3)), isle) * lerp(1, 0.55, bowl);
       const g = gladeAt(x, z);                                        // 1 in the heart of the run beyond the gate
-      const line = lerp(lerp(7, 4.8, smooth(480, 600, z)), 6, smooth(1020, 1080, z));        // ... and how wide the sure line down it is: open at the top, tight through the middle
       const high = smooth(380, 440, alt) * (1 - smooth(505, 535, alt)) * 0.09; // the last stunted trees above the forest
       groundNormal(x, z, n3);
+      if (z < 292 && z > 104 && Math.abs(x - RUNS.gate.centre(z)) < 29) continue;
       if (n3[1] < 0.7) continue;                                      // too steep to hold a tree
       if (upper > 0 && (packed(x, z) > 0 || Math.hypot(x + 86, z - 26) < BENCH_R || Math.hypot(x - 40.6, z - 83.6) < HUT_R)) continue;
       const stunt = lerp(1, 0.5, smooth(290, 480, alt));               // the higher it stands, the shorter it grows
       if (u1 < p) {
         const dark = clamp(smooth(0.5, 0.64, fbm(x / 120 + 40, z / 120 + 7, 3)) * 0.8 + smooth(1340, 1430, z) * 0.3 + 0.16, 0, 1) * (1 - 0.85 * smooth(225, 370, alt));
         // beyond the gate the wood is thinned to birch you can turn between, with one sure line left clear
-        if (g > 0 && ((u5 * 7.13) % 1 > lerp(1, 0.52, g) || Math.abs(x - RUNS.gate.centre(z)) < line)) continue;
+        if (g > 0) {
+          // The birches part in wide patches, with tighter turns between.
+          const gap = smooth(520, 620, z) * smooth(-0.32, 0.82, Math.cos((z - 730) / 36) + 0.48 * Math.cos(z / 21));
+          const line = lerp(7, 5.6, smooth(480, 600, z)) + 10 * gap;
+          if ((u5 * 7.13) % 1 > lerp(1, 0.52 - 0.22 * gap, g) || Math.abs(x - RUNS.gate.centre(z)) < line) continue;
+        }
         const rimed = alt > 400 && u2 < 0.34 && g < 0.5;                // up high, small spruce buried to the tip in rime
         const conifer = rimed || (u2 < dark && g < 0.5), name = rimed ? "spruce_C" : (conifer ? SPRUCE : BIRCH)[Math.floor(u3 * 6)], m = models.get(name);
         const s = (conifer ? 0.8 + u4 * u4 * 0.95 : 1.05 + u4 * 0.85) * stunt, cr = m.crown * s;
@@ -283,6 +308,6 @@ export function forest(ctx) {
     ready: Promise.all([new GLTFLoader().loadAsync(new URL("../assets/trees.glb", import.meta.url).href), treeTextures(ctx.lite)]).then(([gltf, skin]) => { live = grow(gltf.scene, skin, ctx, group, part); part.stats = live.stats; part.trunks = live.trunks; part.finishFar = live.finishFar; }),
     update(state, E, camera) { if (live) live.update(E, camera); }
   };
-  ctx.forest = part;                // the birch logs on the runs wear the same bark (hitscene.js)
+  ctx.forest = part;
   return part;
 }

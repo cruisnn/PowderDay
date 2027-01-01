@@ -1,4 +1,6 @@
 // What a trick is called, on skis and on a board: in the air, on steel and pressed on the snow.
+import { moveFor, planted } from "./moves.js";
+
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // a grab is named by the way you were pushing when your hand went down
 export const GRABS = {
@@ -11,10 +13,35 @@ export const TWEAKS = {
   board: { none: "Nuclear", left: "Japan Air", right: "Roastbeef", up: "Crail", down: "Tail" }
 };
 export const SLIDES = { "50-50": "50-50", boardslide: "Boardslide", rail_slide: "Rail slide", lipslide: "Lipslide", blunt: "Bluntslide", noseblunt: "Noseblunt" };
+const SHORT = { "50-50": "50-50", boardslide: "Board", rail_slide: "Rail", lipslide: "Lip", blunt: "Blunt", noseblunt: "Noseblunt" };
+const AXIS = { flat: "Flat", cork: "Cork", rodeo: "Rodeo", misty: "Misty" };
 const TIMES = ["", "", "Double ", "Triple ", "Quad ", "Five times "];
 // Turning to the rider's left is frontside for a regular rider and backside for a goofy one
 const side = (left, goofy) => left !== !!goofy ? "frontside " : "backside ";
 export const grabName = (t, ride = "ski") => t.grab ? (t.alt ? TWEAKS : GRABS)[ride][t.grab === true ? t.hold || "none" : t.grab] || "" : "";
+
+// The slide and the landing each describe the same pair of grinds.
+export function changedGrind(t) {
+  const first = t.kind === "slide" ? t.slideKind : t.grind;
+  return !t.fell && !!SLIDES[first] && !!SLIDES[t.swap] && first !== t.swap;
+}
+
+// Only a completed landing can claim the selected name and its bonus.
+// On steel the rider starts sideways or straight, so count the actual exit.
+export function landedMove(t, ride = t.ride) {
+  if (t.fell || !t.move || t.kind !== "air") return null;
+  const m = moveFor(ride, t.move, t.poles);
+  if (m.id !== t.move || (m.flip && (t.flip || 0) * m.flip < 1)) return null;
+  if (t.out && !t.knuckle && (!SLIDES[t.grind] || planted(m))) return null;
+  if (m.knuckle && !t.knuckle) return null;
+  if (Math.abs(t.half || 0) < m.half || (m.flip && (t.flip || 0) * m.flip < 1) || (m.axis && t.axis && t.axis !== m.axis && m.axis !== "flatspin")) return null;
+  if (m.axis === "flatspin" && t.axis && t.axis !== "flatspin" && t.axis !== "flat") return null;
+  return m;
+}
+
+function grindName(t, first) {
+  return changedGrind(t) ? SHORT[first] + " to " + SHORT[t.swap] : SLIDES[first];
+}
 
 // Head over heels, with or without a turn in it. A flip with a turn is off its axis, and which axis it is gives it its name
 function flipName(t, board, goofy) {
@@ -29,8 +56,23 @@ function flipName(t, board, goofy) {
 }
 // t: { half (half turns, + to the rider's left), flip (whole turns head over heels, + forwards), grab ("", true or a way), hold, sw,
 //   alt (the other grab), nollie, tail (popped off the tail press), shifty, out (came off steel), turned (degrees, out of a slide) }
-export function airName(t, ride = "ski", goofy = false) {
+export function airName(t, ride = t.ride || "ski", goofy = false) {
   const board = ride === "board", grab = grabName(t, ride), deg = Math.abs(t.half || 0) * 180, tame = board && t.nollie && t.flip > 0 && !deg;
+  const move = landedMove(t, ride), prefix = t.sw ? "Switch " : "";
+  if (t.out && SLIDES[t.grind] && (t.flip || t.turned >= 180 || move)) {
+    const accent = move && move.group !== "Rail" ? move.label.replace(/ \d+$/, "") : "";
+    const flip = t.flip ? (t.flip < 0 ? "Backflip" : "Frontflip") : "";
+    return [t.sw ? "SW" : "", grindName(t, t.grind), accent || flip, t.turned || "", "out", accent ? "" : grab].filter(Boolean).join(" ");
+  }
+  if (move) {
+    // Some menu labels already carry a rotation. Say the landed angle once.
+    const title = move.label.replace(/ \d+$/, "");
+    const extra = grab && !move.hold && !t.loose ? " " + grab : "";
+    return prefix + title + (deg ? " " + deg : "") + extra;
+  }
+  if (!t.out && deg && AXIS[t.axis] && (t.flip || t.axis === "cork" || t.axis === "flat")) {
+    return prefix + (TIMES[Math.abs(t.flip)] || "") + AXIS[t.axis] + " " + deg + (grab ? " " + grab : "");
+  }
   // skiers do not say which way round a nollie or a spin off a rail went
   const way = !deg ? "" : board ? side(t.half > 0, goofy) : t.nollie || t.out ? "" : t.half > 0 ? "left " : "right ";
   let s;
@@ -45,6 +87,7 @@ export function airName(t, ride = "ski", goofy = false) {
 // t: { slideKind, dir (+ turned to the rider's left), side, sw }
 export function slideName(t, ride = "ski", goofy = false) {
   const board = ride === "board", kind = t.slideKind || (t.side ? (board ? "boardslide" : "rail_slide") : "50-50");
+  if (changedGrind(t)) return (t.sw ? "Switch " : "") + grindName(t, kind);
   const way = t.dir && kind !== "50-50" && (board || kind === "blunt" || kind === "noseblunt") ? side(t.dir > 0, goofy) : "";
   return cap((t.sw ? "switch " : "") + way + (SLIDES[kind] || "Rail slide"));
 }

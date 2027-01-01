@@ -5,9 +5,12 @@
 // The same four do the tricks, anywhere there is air under you: steer spins, tuck and brake flip you forwards and back, and jump is a grab.
 // The fifth thing is a press. On the snow it is a butter: you stand on the nose or the tail and steer spins you round on it. Jump off the nose and
 // it is a nollie. In the air the same press turns a grab into the other one that hand can reach. On steel, tuck and brake press the ends, and jump takes you off.
+import { freestyle } from "./freestyle.js";
+import { PIPE, inPipe, pipeSection, wallExit } from "./pipe.js";
 import { clamp, lerp, smooth } from "./land.js";
-import { RUNS, GATE_Z, finishZ, bounds, bankAt, runAt, laneAt, groomed, surfaceAt } from "./course.js";
-import { inPark, steelAt, steelTop, jumpAt, landedAt, zoneAt, lineX } from "./park.js";
+import { RUNS, GATE_Z, finishZ, bounds, bankAt, runAt, laneAt, laneX, groomed, surfaceAt } from "./course.js";
+import { inPark, railEntry, steelAt, steelTop, jumpAt, knuckleAt, landedAt, zoneAt, lineX, railHeading } from "./park.js";
+import { routeX, lineHeading, onPump, pumpSection } from "./lines.js";
 import { hitAt, logAt } from "./hits.js";
 
 const GRAV = 9.81;
@@ -29,16 +32,23 @@ const SPRING = 2.1;       // metres a second a full carve gives back when the ed
 // A pop is legs, not an engine: metres a second straight up, and never any faster forward. LIP is less because the lip itself is already throwing you
 const POP = 1.62, SPRUNG = 1.38;   // from a quick pop off flat snow, and how much more a full crouch gives
 const LIP = 0.35, LIP_SPRUNG = 0.65;   // the same off the lip of a jump
-const FALL = 11.2, HEAVY = 7.5;   // on the course: how hard you can come down and stay up, and where it starts to cost you
+// A faster transition already provides more lift. Give the same pop
+// whether the rider releases just before the edge or holds through it.
+const lipPop = (charge, speed) => (LIP + LIP_SPRUNG * charge) * (1 - .35 * smooth(14, 18, speed));
+const FALL = 11.2, HEAVY = 8.4;   // on the course: how hard you can come down and stay up, and where it starts to cost you
 const TIPPED = 62 * Math.PI / 180;   // how far from straight you can land
 const WALL = 0.3;         // away from a lip that was built to throw you, how steeply a bank or the side of a kicker can, over and above the way the hill falls: metres up for each metre along
 const FACE = 0.1;         // and the most a face that rises ahead of you adds to a landing
 const CROUCH = 0.55;      // seconds to crouch all the way down
 const SKI = 0.85;         // half a ski: the snow is read over the length of the skis, so ripples do not launch you
 const CELL = 8;
-const SPIN = 8.2;         // radians a second: the fastest a spin goes round, a little over a turn a second
-const FLIP = 7.6;         // the same for a flip
-const ROUND = 0.8;        // seconds in the air it takes to get a flip round
+// Angular speed (rad/s), acceleration (rad/s^2), release response and hold
+// time. Shorter park tables leave less time to set and finish a trick.
+const AIR = { spin: 8.2, flip: 7.6, yawAccel: 40, pitchAccel: 45, settle: 9, grab: .25, neutral: .25, shifty: .3, firstFlip: .30 };
+const PARK_AIR = { spin: 12.4, flip: 11.6, yawAccel: 78, pitchAccel: 76, settle: 16, grab: .16, neutral: .12, shifty: .48, firstFlip: .22 };
+// An exit lasts about 0.8 s. Preserve the small hop but allow a spin or
+// flip to finish after a short press, including input held across the pop.
+const RAIL_AIR = { spin: 12.4, flip: 12.4, yawAccel: 98, pitchAccel: 108, settle: 20, grab: .10, neutral: .16, shifty: .35, firstFlip: .20 };
 const CLOSE = 1.15;       // how near a tree has to pass, in metres from your shoulder, to count as close
 const TIGHT = 0.6, TIGHT_V = 17;   // and how near, and how fast you have to be going, for it to be a tight line
 // Butters. PRESS: how far over the end you have to lean before the other end is off the snow. ROLL: how fast steer spins you on it, in radians a second
@@ -70,15 +80,19 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     // wobble: a catch you saved, shaking out. nollie: you left the snow off the nose. slideKind: what you are doing on the steel
     // alt: the press is held with a grab, for the other grab that hand can reach. tweak: how far that is pushed. shifty: turned part way and brought back
     // peak: the highest you have been in this air. stomp: a big one landed clean, dying away. swT: seconds you have been riding switch
-    ride: "ski", butter: 0, butterSpin: 0, catchRisk: 0, wobble: 0, nollie: false, slideKind: "", alt: false, tweak: 0, shifty: false, peak: 0, stomp: 0, swT: 0
+    ride: "ski", butter: 0, butterSpin: 0, catchRisk: 0, wobble: 0, nollie: false, slideKind: "", alt: false, tweak: 0, shifty: false, peak: 0, stomp: 0, swT: 0, knuckle: false, knuckleLaunch: false
   };
+  const moves = freestyle(k);
+  let flightTime = 0, releasedAt = -1;
   let chute = false;
   // way: the direction you are travelling in, which on a hard edge is the way the skis point. edge: how far the skis are laid over. turn: how fast they are coming round
+  let pipeDir = 1, returnWall = 0;
   let way = 0, edge = 0, turn = 0, heavy = false, home = 0;
   const feel = { ...SNOW.corduroy };
   let cells = new Map(), carry = 0, popT = 0;
   let rail = null, slid = null, slidFrom = 0, slidSide = 0, trick = false, from = null, sw0 = false, spinV = 0, grabT = 0;
-  let flipV = 0, flipOk = false, again = false, spinOk = false, holdOver0 = 0, deliberate = false, popP = 0, fresh = true, pressT = 0, touched = 0, carved = 0, slashT = 0, grabW = "", held = "";
+  let flipV = 0, flipOk = false, spinOk = false, holdOver0 = 0, deliberate = false, popP = 0, fresh = true, pressT = 0, touched = 0, carved = 0, slashT = 0, grabW = "", held = "";
+  let controls = AIR, entrySteer = 0, carriedPress = 0, slidePress = false;
   // railCool: how long the steel leaves you alone after you jump off it. off: the one you jumped off, which does not take you back until you are clear of it. out: what you jumped out of
   // slidEntry: which way you were crossing the steel when you got on. slidWay: how you turned across it. kindT: how long you spent doing each thing
   let railCool = 0, off = null, out = null, slidEntry = 0, slidWay = "", kindT = {}, spin0 = 0, spun = 0, cheer = false;
@@ -93,20 +107,56 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     if (rail) { const t = steelTop(rail, z); if (t >= 0) return groundAt(x, z) + t; }
     return (groundAt(x - sx * SKI, z - sz * SKI) + groundAt(x, z) + groundAt(x + sx * SKI, z + sz * SKI)) / 3;
   }
+  // Sample the downhill landing once, using the same drag and boot contact
+  // as the live flight. Only the animation and release timing use this
+  // estimate. The physical collision below still decides the outcome.
+  function touchdown(sx, sz) {
+    let prev = k.high;
+    for (let i = 1; i <= 80; i++) {
+      const t = i * .05, distance = Math.log1p(DRAG * k.vh * t) / DRAG;
+      const gap = k.y + t * (k.vy - .5 * GRAV * t) - H(k.x + sx * distance, k.z + sz * distance, sx, sz);
+      if (gap <= 0) return k.airT + t - .05 * gap / (gap - prev || -1);
+      prev = gap;
+    }
+    return k.airT + 4;
+  }
   // which box or rail has you: you ride on from its snow ramp, or come down on top of it
   function hold() {
     let j = steel(k.x, k.z);
     if (off && j !== off) off = null;
     if (off || railCool > 0) j = null;       // you have just jumped off it
     const u = j ? Math.abs(k.x - lineX(j, k.z)) : 0;
-    const now = j && (rail === j || u < j.hw + 0.3 || (!k.air && k.z < j.z + 1.5)) ? j : null;
+    // Meet the rail at its ramp or from above, never from underneath.
+    const aligned = j && Math.abs(way - railHeading(j, k.z)) < 0.38;
+    const approach = j && aligned && k.z < j.z + 0.55 && u < j.cw;
+    const settled = Math.abs(k.spin - Math.round(k.spin / Math.PI) * Math.PI) < .28 &&
+      Math.abs(k.flip - Math.round(k.flip / (Math.PI * 2)) * Math.PI * 2) < .45;
+    const landing = j && k.air && aligned && settled && u < Math.min(j.cw, j.hw + .22) && k.vy <= 0 &&
+      k.y >= groundAt(k.x, k.z) + steelTop(j, k.z) - 0.12 &&
+      k.y <= groundAt(k.x, k.z) + steelTop(j, k.z) + 0.42;
+    const now = j && (rail === j || (k.air ? landing : approach)) ? j : null;
     if (now && now !== slid && !k.air) {
-      const across = k.x - lineX(now, k.z), turned = way - Math.atan(now.m || 0);
+      const across = k.x - lineX(now, k.z), turned = way - railHeading(now, k.z);
+      carriedPress = Number(k.tuck) - Number(k.brake);
       slid = now; slidFrom = k.z; slidSide = 0; slidWay = ""; kindT = {};
       // still turning from the air you came out of, or else the side you came from, or else the way you were pointing
       slidEntry = Math.abs(k.twist) > 0.35 ? Math.sign(k.twist) : Math.abs(across) > 0.12 ? -Math.sign(across) : Math.abs(turned) > 0.05 ? Math.sign(turned) : 0;
     }
     rail = now;
+  }
+  // Pop onto steel. A normal jump inherits the speed of the ramp and
+  // sails over descending rails. Aim a low hop for the first third of
+  // the actual coping. Keep horizontal speed and fly with normal drag.
+  function hopOn(j, vh, charge) {
+    const z = j.z + Math.min(j.len * .33, 2.4 + charge * 1.9), x = j.mid(z);
+    const dist = Math.hypot(x - k.x, z - k.z);
+    const time = Math.expm1(DRAG * dist) / (DRAG * vh);
+    const top = groundAt(x,z) + steelTop(j,z);
+    const vy = (top - k.y) / time + .5 * GRAV * time;
+    // Only a small edge adjustment is available on the lip.
+    const aim = Math.atan2(x - k.x, z - k.z);
+    point(way + clamp(aim - way, -.09, .09));
+    return Math.min(vy, k.vy + POP + SPRUNG * charge);
   }
   // what you are doing on the steel. Turn against the way you were crossing it and your tails go over it first: that is a lipslide
   function sliding(dt, brake, tuck) {
@@ -127,11 +177,11 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
   }
   // you have left the steel: say what you did on it
   function letGo(jumped = false) {
-    k.slideKind = "";
+    k.slideKind = ""; k.swapLift = 0;
     if (!slid) return;
     const part = clamp((k.z - slidFrom) / slid.len, 0, 1), as = slidAs();
     if (part > (jumped ? 0.05 : 0.2)) {
-      emit("trick", { kind: "slide", section: slid.section, size: slid.size, part, side: as !== "50-50", sw: k.sw, slideKind: as, dir: Math.sign(kindT.dir || 0), out: jumped, x: k.x, z: k.z });
+      emit("trick", { kind: "slide", swap: "", section: slid.section, size: slid.size, part, side: as !== "50-50", sw: k.sw, slideKind: as, dir: Math.sign(kindT.dir || 0), out: jumped, x: k.x, z: k.z });
       if (part > 0.45 && (as === "blunt" || as === "noseblunt")) cheer = true;
     }
     slid = null;
@@ -142,13 +192,24 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     const roll = buttering ? butterV : 0, rest = endButter(), last = slid;
     k.butter = 0;
     rail = null; letGo(jumped);
-    out = last ? { section: last.section, size: last.size, jumped } : null; if (!jumped) off = null;
+    flightTime = 0; releasedAt = -1;
+    out = last ? { section: last.section, size: last.size, jumped, grind: slidAs(), swap: "" } : (k.knuckle ? { knuckle: true } : null); if (!jumped) off = null;
     k.spin += rest; spin0 = k.spin; spun = 0; k.peak = 0; k.shifty = false; k.alt = false; k.tweak = 0;
-    course = inPark(k.x, k.z); from = course && !jumped ? jumpAt(k.x, k.z) : null; hit = course ? null : hitAt(k.x, k.z);
+    course = inPark(k.x, k.z);
+    from = jumped ? null : course ? (jumpAt(k.x, k.z) || knuckleAt(k.x, k.z)) : pumpSection(k.x, k.z);
+    k.knuckleLaunch = !!k.knuckle;
+    hit = course || from ? null : hitAt(k.x, k.z);
     holdOver0 = Number(tuck) - Number(brake);
-    flipOk = again = holdOver0 === 0;
+    // Leave an approach tuck or brake alone. Give a rider holding a
+    // blunt a short window to let go of the press and leave upright.
+    flipOk = (jumped && holdOver0 !== carriedPress) || holdOver0 === 0;
+    slidePress = jumped && flipOk && !!holdOver0 && Math.abs(k.spin) > SIDEWAYS;
     deliberate = !!(from || hit || sprung);
-    spinOk = deliberate || Math.abs(steer) <= 0.25;       // carving over the ridge and lifting off it, you are still turning, not spinning, until you let go and ask for one
+    controls = jumped ? RAIL_AIR : course && from ? PARK_AIR : AIR;
+    // Riding off a lip on an edge is a carve. A new push, reversal,
+    // deliberate pop or butter can still put a spin into the jump.
+    entrySteer = controls === PARK_AIR ? steer : 0;
+    spinOk = jumped || Math.abs(steer) <= controls.neutral || (!last && deliberate && (controls === AIR || sprung));
     trick = course || deliberate; sw0 = k.sw; spinV = 0; grabT = 0; flipV = 0; fresh = false; pressT = 0; grabW = held = ""; k.crouch = 0; slashT = 0;
     if (roll) { spinV = roll; spinOk = trick = true; }
   }
@@ -185,11 +246,8 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     return rest;
   }
   let course = false, hit = null;
-  // about how long until you come down, if the hill goes on as it does here
-  function left(sx, sz) { const fall = k.vy - k.vh * (groundAt(k.x + sx * 12, k.z + sz * 12) - groundAt(k.x, k.z)) / 12; return (fall + Math.sqrt(fall * fall + 2 * GRAV * k.high)) / GRAV; }
-  // the way the run you are on goes, or the short cut you have taken. The skis take a moment to come round, longer in powder, so it looks
-  // that far ahead and hands off you stay in the middle of the bend
-  const lead = () => { const cut = laneAt(k.on, k.x, k.z), off = RUNS[k.on].off, ahead = k.on === "park" ? 0.22 : (1 / (TURN * feel.bite) + 1 / feel.snap + 1 / feel.hold), z = k.z + k.v * ahead; return Math.atan(cut ? cut.m : (off(z + 3) - off(z - 3)) / 6); };
+  // The snow a turn ahead sets the resting direction of the skis.
+  const lead = () => { const cut = laneAt(k.on, k.x, k.z), off = RUNS[k.on].off, ahead = k.on === "park" ? 0.22 : (1 / (TURN * feel.bite) + 1 / feel.snap + 1 / feel.hold), z = k.z + k.v * ahead; return Math.atan(cut ? (laneX(cut, z+3) - laneX(cut, z-3)) / 6 : (off(z + 3) - off(z - 3)) / 6); };
   const point = (a) => { k.a = way = a; turn = 0; };
 
   function obstacles(list) {
@@ -203,8 +261,10 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
 
   function begin(run, at) {
     const s = at || RUNS[run].start;
-    Object.assign(k, { run, on: run, x: s.x, z: s.z, a: s.a, v: at && at.v !== undefined ? at.v : 2.5, vh: 0, vy: 0, lean: 0, air: false, airT: 0, high: 0, slide: false, stun: 0, t: 0, top: 0, jumps: 0, done: false, stopped: false, tuck: false, load: 0, give: 0, spin: 0, twist: 0, sw: false, grab: false, check: false, flip: 0, tip: 0, crouch: 0, hold: "", hit: 0, hot: false, fallen: 0, brake: false, slash: 0, surface: "corduroy", ice: 0, powder: 0, bump: 0, drift: 0, rattle: 0,
+    Object.assign(k, { run, on: run, x: s.x, z: s.z, a: s.a, v: at && at.v !== undefined ? at.v : run === "gate" ? 2.5 : 5.4, vh: 0, vy: 0, lean: 0, air: false, airT: 0, high: 0, slide: false, stun: 0, t: 0, top: 0, jumps: 0, done: false, stopped: false, tuck: false, load: 0, give: 0, spin: 0, twist: 0, sw: false, grab: false, check: false, flip: 0, tip: 0, crouch: 0, hold: "", hit: 0, hot: false, fallen: 0, brake: false, slash: 0, surface: "corduroy", ice: 0, powder: 0, bump: 0, drift: 0, rattle: 0,
       butter: 0, butterSpin: 0, catchRisk: 0, wobble: 0, nollie: false, slideKind: "", alt: false, tweak: 0, shifty: false, peak: 0, stomp: 0, swT: 0 });
+    moves.reset(); flightTime = 0;
+    pipeDir = 1; returnWall = 0;
     settle(); railCool = 0; off = out = null; slidEntry = 0; slidWay = ""; kindT = {}; spin0 = spun = 0; cheer = false;
     way = k.a; edge = 0; turn = 0; heavy = false; home = 0; chute = run === "gate" && s.z < GATE_Z + 10;
     rail = null; slid = null; trick = false; from = null; spinV = 0; grabT = 0; flipV = 0; popP = 0; fresh = true; pressT = 0; touched = 0; carved = 0; slashT = 0; course = false; hit = null;
@@ -247,8 +307,9 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     }
   }
 
-  function sub(dt, steer, brake, tuck, grab, press) {
+  function sub(dt, steer, brake, tuck, grab, press, input) {
     if (k.stopped) return;
+    if ((k.done || k.stun > 0) && (k.armed || k.move)) moves.reset();
     if (!k.done) k.t += dt;
     if (popT > 0) popT -= dt; else popP = 0;
     if (touched > 0) touched -= dt;
@@ -273,6 +334,7 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
     // Cross from one run to the next and you are on it: its line, its features, its banks. The groomed run and the one beyond the gate end at the same post
     k.on = runAt(k.x, k.z, k.on);
     if (k.run !== "park") k.run = k.on === "gate" ? "gate" : "groomed";
+    const pipe = inPipe(k.x, k.z);
     const sx = Math.sin(way), sz = Math.cos(way), z00 = k.z;
 
     if (k.air) {
@@ -283,49 +345,90 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       bounds(k.run, k.x, k.z, _w); if (_w.over > 0) k.x += _w.back * _w.over;   // you come no further than the top of the bank in the air either
       if (!trick && k.airT > 0.12 && k.high > 0.25) trick = true;
       if (trick) {
-        // steer spins you. Let go and you come round to the nearest half turn, the way you were already going
-        if (Math.abs(steer) <= 0.25) spinOk = true;
-        if (Math.abs(steer) > 0.25 && spinOk) spinV += clamp(steer * SPIN - spinV, -dt * 40, dt * 40);
-        else {
-          const d = Math.sign(spinV) || Math.sign(k.spin) || 1, h = k.spin * d / Math.PI, n = Math.floor(h + 1e-4);
-          spinV = clamp(((n + (h - n > (from || hit ? 0.3 : 0.55) ? 1 : 0)) * d * Math.PI - k.spin) * 9, -SPIN * 1.25, SPIN * 1.25);
-        }
-        k.spin += spinV * dt;
-        spun = Math.max(spun, Math.abs(k.spin - spin0));
-        k.shifty = Math.abs(spin0) < 0.3 && spun > 0.3 && spun < 1.75 && Math.abs(steer) <= 0.25 && Math.abs(k.spin) < 1.2;       // part of a turn, brought back
-        // A direction change counts immediately. Give a held approach a short grace period. Hold it for longer and you go round once, if there is
-        // time to: any more than that you have to ask for
+        if (!flightTime && (moves.pending || out?.jumped)) flightTime = touchdown(sx, sz);
+        const move = moves.air(flightTime, steer, out);
         const over = Number(tuck) - Number(brake);
-        if (over !== holdOver0) flipOk = again = true;
-        else if (!flipOk && deliberate && !(out && out.jumped) && k.airT > 0.18 && (from || left(sx, sz) > ROUND)) flipOk = true;
-        if (over && flipOk && (again || Math.abs(k.flip) < Math.PI * 1.5)) flipV += clamp(over * FLIP - flipV, -dt * 45, dt * 45);
-        else {
-          const T = Math.PI * 2, d = Math.sign(flipV) || Math.sign(k.flip) || 1, h = k.flip * d / T, n = Math.floor(h + 1e-4);
-          flipV = clamp(((n + (h - n > 0.3 ? 1 : 0)) * d * T - k.flip) * 9, -FLIP * 1.2, FLIP * 1.2);
+        if (!move) {
+          // steer spins you. Let go and you come round to the nearest half turn, the way you were already going
+          if (Math.abs(steer) <= controls.neutral || entrySteer * steer < 0) spinOk = true;
+          // Ease the automatic correction back in after cancelling. Direct
+          // steering and flip inputs still respond on the very first frame.
+          const correction = .25 + .75 * smooth(0, .09, k.airT - releasedAt);
+          // Keep the last fraction of a short rail hop for setting the edge.
+          // On open jumps the player can keep rotating right into the snow.
+          const finishOut = controls === RAIL_AIR && flightTime - k.airT < .235;
+          // Let a deliberate countersteer check a rotation, even late.
+          const unwind = Math.sign(steer) * k.spin < -.5;
+          if (Math.abs(steer) > .25 && spinOk && (!finishOut || unwind)) spinV += clamp(steer * controls.spin - spinV, -dt * controls.yawAccel, dt * controls.yawAccel);
+          else {
+            // Round relative to the rotation itself. Using the correcting
+            // velocity as the sign lets a 90-degree rail exit oscillate.
+            const h = Math.abs(k.spin) / Math.PI, n = Math.floor(h);
+            // Committed sideways slides finish the turn to switch. A straight
+            // jump-out still needs deliberate rotation to earn that half turn.
+            const rounding = from || hit || out?.jumped ? .3 : .55;
+            const target = Math.sign(k.spin) * Math.PI * (n + (h - n > rounding ? 1 : 0));
+            spinV = correction * clamp((target - k.spin) * controls.settle, -controls.spin * 1.25, controls.spin * 1.25);
+          }
+          k.spin += spinV * dt;
+          spun = Math.max(spun, Math.abs(k.spin - spin0));
+          k.shifty = Math.abs(spin0) < 0.3 && spun > controls.shifty && spun < 1.75 && Math.abs(steer) <= 0.25 && Math.abs(k.spin) < 1.2;       // part of a turn, brought back
+          // Carry a tuck or speed check across the lip. Flip on a fresh input.
+          if (over !== holdOver0) { flipOk = true; slidePress = false; }
+          if (over && flipOk && (!slidePress || k.airT >= .095) && !finishOut) flipV += clamp(over * controls.flip - flipV, -dt * controls.pitchAccel, dt * controls.pitchAccel);
+          else {
+            const T = Math.PI * 2, d = Math.sign(k.flip) || 1, h = Math.abs(k.flip) / T, n = Math.floor(h + 1e-4);
+            const commit = n ? .3 : controls.firstFlip;
+            const target = (n + (h - n > commit ? 1 : 0)) * d * T;
+            flipV = correction * clamp((target - k.flip) * controls.settle, -controls.flip * 1.2, controls.flip * 1.2);
+          }
+          k.flip += flipV * dt;
+        } else {
+          spinV = flipV = 0;
+          spinOk = flipOk = true;
         }
-        k.flip += flipV * dt;
-        k.grab = !!grab && pressT > 0.05;
+        // A held pop button should not add a grab to every short exit.
+        const reaching = (!!grab && pressT > (out?.jumped && !fresh ? .20 : .05)) || !!input?.reach;
+        const styled = move?.hold && k.moveT >= .11 && k.moveT < .80 && !reaching;
+        k.grab = !!(reaching || styled);
+        if (!move && !out && Math.abs(k.spin) > 1) {
+          if (Math.abs(k.flip) > 1) k.axis = k.flip < 0 ? "rodeo" : "misty";
+          else if (press && !k.grab) k.axis = "cork";
+          if (k.axis === "cork") {
+            if (!flightTime) flightTime = touchdown(sx, sz);
+            const tilt = (Math.sign(press) || Math.sign(k.axisTilt)) * smooth(0,.28,flightTime-k.airT);
+            k.axisTilt += (tilt - k.axisTilt)*Math.min(1,dt*14);
+          }
+        }
         if (k.grab) {
           grabT += dt;
-          if (pressT < 0.2 || !grabW) grabW = over > 0 ? "up" : over < 0 ? "down" : steer > 0.4 ? "left" : steer < -0.4 ? "right" : "none";
-          if (press) k.alt = true;
+          if (styled) { grabW = move.hold; k.alt = move.alt; }
+          else if (input?.pick) {
+            grabW = input.pick.hold;
+            k.alt = input.pick.alt;
+          } else if (pressT < 0.2 || !grabW || input?.reach) {
+            if (input?.reach) k.alt = !!press;
+            grabW = over > 0 ? "up" : over < 0 ? "down" : steer > 0.4 ? "left" : steer < -0.4 ? "right" : "none";
+          }
+          if (press && !input?.pick) k.alt = true;
           k.hold = held = grabW;
         } else k.hold = "";
-        k.tweak += ((k.grab && press ? 1 : 0) - k.tweak) * Math.min(1, dt * 9);
+        k.tweak += ((k.grab && (styled || (input?.pick ? k.alt : press)) ? 1 : 0) - k.tweak) * Math.min(1, dt * 9);
       }
       hold();
       const h = H(k.x, k.z, sx, sz);
       k.high = Math.max(0, k.y - h); if (k.high > k.peak) k.peak = k.high;
       if (k.y <= h) {
         const s = (H(k.x + sx * 0.7, k.z + sz * 0.7, sx, sz) - h) / 0.7, inv = 1 / Math.sqrt(1 + s * s);
-        const thump = (Math.min(s, FACE) * k.vh - k.vy) * inv; // how hard the snow comes up to meet you. The face of a pile takes you up it: it is not a wall to fly into
+        const reentry = from?.kind === "pipe" && pipe;
+        const thump = (Math.min(s, FACE) * k.vh - k.vy) * inv * (reentry ? .42 : 1); // how hard the snow comes up to meet you. The face of a pile takes you up it: it is not a wall to fly into
         k.v = Math.max(k.vh * 0.6, (k.vh + k.vy * s) * inv);
         k.y = h; k.air = false; k.high = 0; k.vy = k.v * inv * s; k.slope = s;
         const air = Math.round(k.airT * 10) / 10;
         if (k.airT > 0.35) { k.jumps++; emit("jump", { air }); }
         // packed snow is harder than powder: on the course a flat landing puts you down sooner. Short of that your knees take it, and you pay in speed
         const firm = inPark(k.x, k.z), knees = !firm ? 11.9 : out && out.jumped ? 9.6 : HEAVY;     // you chose to jump off that rail, so your knees are ready for it
-        let fell = thump > (firm ? FALL : 14.2);
+        let fell = thump > (firm ? 18 : 14.2);
         heavy = thump > knees; k.hit = clamp(thump / 8, 0, 1);
         if (trick) {
           // a hop off the end of a box is forgiven: a real jump has to be landed straight
@@ -335,16 +438,31 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
           const rough = !fell && (off > 0.45 || bad > 0.6 || heavy);
           // jumped off steel, or came off the end of it still turning: a turn out is counted from the way you were facing on it
           const turned = Math.round(Math.abs(n * Math.PI - spin0) / Math.PI * 2) * 90, spunOut = out && (out.jumped || turned >= 225), wasOut = spunOut && out.jumped && !from;
-          const shifty = !n && !m && spun > 0.3 && Math.abs(spin0) < 0.3;
-          if (!fell && !rough && (m || Math.abs(n) >= 3 || grabT > 0.25 && Math.abs(n) >= 2 || k.nollie && Math.abs(n) >= 2)) cheer = true;
-          if (k.airT > 0.35 || n || m) emit("trick", { flip: m, hold: held, held: Math.round(grabT * 10) / 10, hit: hit ? hit.kind : "", x: k.x, z: k.z,  kind: "air", section: from ? from.id : wasOut ? out.section : "", size: from ? from.size : wasOut ? out.size : "", half: n, grab: grabT > 0.25, sw: sw0,
-            nollie: k.nollie, tail, alt: k.alt && grabT > 0.25, shifty, out: !!spunOut, turned: spunOut ? turned : 0, high: Math.round(k.peak * 10) / 10, at: from ? landedAt(from, k.z) : "", air, clean: !rough && !fell, fell, thump: Math.round(thump * 10) / 10 });
+          const grabbed = grabT > controls.grab;
+          const shifty = !n && !m && spun > controls.shifty && Math.abs(spin0) < 0.3;
+          if (!fell && !rough && (m || Math.abs(n) >= 3 || grabbed && Math.abs(n) >= 2 || k.nollie && Math.abs(n) >= 2)) cheer = true;
+          if (k.airT > 0.35 || n || m) emit("trick", {
+            move: fell ? "" : moves.completed, ride: k.ride, poles: k.poles, axis: k.axis, knuckle: !!k.knuckleLaunch,
+            grind: spunOut ? out.grind : "", swap: spunOut ? out.swap : "",
+            flip: m, hold: held, held: Math.round(grabT * 10) / 10, hit: hit ? hit.kind : "", x: k.x, z: k.z,  kind: "air", section: from ? from.id : wasOut ? out.section : "", size: from ? from.size : wasOut ? out.size : "", half: n, grab: grabbed, sw: sw0,
+            nollie: k.nollie, tail, alt: k.alt && grabbed, shifty, out: !!spunOut, turned: spunOut ? turned : 0, high: Math.round(k.peak * 10) / 10, at: from?.land0 ? landedAt(from, k.z) : "", air, clean: !rough && !fell, fell, thump: Math.round(thump * 10) / 10 });
           if (fell) k.sw = false; else if (n % 2) k.sw = !k.sw;   // an odd half turn lands you facing the other way
           k.twist = k.spin - n * Math.PI; k.spin = 0; k.tip = tip; k.flip = 0;
           if (cheer && !fell && !rail) { k.stomp = 1; cheer = false; }
           if (rough) k.v *= heavy ? lerp(0.86, 0.68, smooth(knees, firm ? FALL : 14.2, thump)) : 0.86;
         }
+        moves.landed(fell);
+        if (reentry && !fell) {
+          // Absorb into the transition. Point down the wall before
+          // accepting a new turn, even if the old edge is still held.
+          point(pipeDir * .85);
+          returnWall = .52;
+          k.v = Math.max(k.v, k.vh);
+        }
         if (fell) { k.v *= 0.4; k.stun = 1.1; k.fallen = 1; k.stomp = 0; cheer = false; emit("bump", { kind: "fall" }); }
+        // Press before touchdown to catch a clean landing on the nose
+        // or tail. Preserve the normal edge-catch risk as the press builds.
+        if (!fell && !rail && press && !k.grab && k.v > 3) k.butter = Math.sign(press) * PRESS;
         if (k.airT > 0.35) { turn = 0; edge = 0; }          // a real landing starts the next turn afresh: a ripple does not interrupt this one
         k.airT = 0; k.grab = false; k.hold = ""; trick = false; spinV = 0; flipV = 0; k.flip = 0; pressT = 0;
         k.nollie = false; k.alt = false; k.tweak = 0; k.shifty = false; out = null;
@@ -356,7 +474,22 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       // you roll the skis onto their edges, the edges bite, and the bite brings you round: the further over, the tighter the turn
       edge += ((buttering ? steer * 0.45 : steer) - edge) * Math.min(1, dt * feel.roll);
       let want = hill + edge * (0.8 + 0.2 * Math.abs(edge)) * SWING * (tuck ? 0.6 : 1);
-      if (k.on === "park" && Math.abs(edge) > 0.08) want = hill * 0.42 + edge * (0.92 + 0.18 * Math.abs(edge)) * SWING * (tuck ? 0.6 : 1);
+      if (k.on === "park" && Math.abs(edge) > 0.08) want = hill + edge * (.62 + .48 * smooth(.25, .95, Math.abs(edge))) * SWING * (tuck ? .67 : 1);
+      const pump = onPump(k.x, k.z);
+      // A chosen line steers through the same turning model. An edge
+      // input takes over and the controller releases the guide.
+      if (input?.line && k.on === "park" && !rail && !buttering && !press && !k.stun) {
+        const guide = input.line === "H" && pipe && k.z < PIPE.end - 41 ? pipeDir * .86 : lineHeading(input.line, k.x, k.z, k.v);
+        want = lerp(clamp(guide, -0.86, 0.86), want, smooth(0.025, 0.4, Math.abs(edge)));
+      }
+      if (pipe && (returnWall > 0 || (Math.abs(k.x - PIPE.x) > 8 && k.v < 6))) {
+        pipeDir = -Math.sign(k.x - PIPE.x) || 1;
+        want = pipeDir * .91;
+      }
+      returnWall = Math.max(0, returnWall - dt);
+      // The glade partner asks for a heading, then uses the same turn,
+      // edge, grip, weight transfer and obstacle response as the player.
+      if (Number.isFinite(input?.heading) && !rail && !k.stun) want = input.heading;
       // up on a bank the snow itself turns you: the higher you ride, the harder it brings you back down to the run
       // The banks between one run and the next do it too, until you steer up and over
       bounds(k.run, k.x, k.z, _w);
@@ -378,10 +511,12 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       const quick = smooth(5, 16, k.v);
       k.rattle = rail ? 0 : Math.max(sn.bump * 0.8, sn.ice * Math.min(1, Math.abs(edge) + 0.15)) * quick;
       if (rail) {
-        // steel draws you onto its line and holds you straight. Steer turns you sideways across it
+        // The rail sets the heading. A board can travel across the deck of a wide box.
         const e = Math.min(1, dt * 7);
-        k.x += (lineX(rail, k.z) - k.x) * e; k.a += (Math.atan(rail.m || 0) - k.a) * e; way = k.a;
-        k.spin += (steer * 1.5708 - k.spin) * Math.min(1, dt * 6);
+        if (Number(tuck) - Number(brake) !== carriedPress) carriedPress = 0;
+        const weight = steer * Math.max(0, rail.hw - .22);
+        k.x += (lineX(rail, k.z) + weight - k.x) * e; k.a += (railHeading(rail, k.z + k.v / 7) - k.a) * e; way = k.a;
+        k.spin = clamp(k.spin + steer * 3.4 * dt, -Math.PI / 2, Math.PI / 2);
         slidSide = Math.max(slidSide, Math.abs(k.spin));
         sliding(dt, brake, tuck);
       } else {
@@ -413,16 +548,20 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
         k.load -= Math.sign(k.load) * out; k.give = 1;
         acc += out / dt * SPRING;
       }
-      // the course is built for one speed at each feature. It scrubs what is over (tuck to keep a little of it) and, on a jump's in-run, makes up what is short
+      // Set up a jump only inside its approach. A rider carving past a
+      // rail keeps control of speed unless a line guide is active.
       k.check = false;
-      const set = !k.done && zoneAt(k.x, k.z, _zn).v > 0;
-      if (set) {
-        const d = k.v - _zn.v - (tuck ? 0.6 : 0);
-        if (d > 0) { acc -= Math.min(9.5, 0.8 + d * 3.2); k.check = d > 0.8; }
-        else if (d < -0.2 && _zn.help && !brake && k.stun <= 0) acc += Math.min(3.6, -d * 2);
+      zoneAt(k.x, k.z, _zn);
+      if (k.on === "park" && !pump && !pipe) acc -= 0.0024 * k.v * k.v;
+      // The pump trail has a tighter turn radius than the open hill.
+      // Let the rollers feed the next bank and shed excess speed smoothly.
+      if (pump) {
+        const excess = k.v - (tuck ? 17.4 : 15.7);
+        acc -= clamp(excess * 2, 0, 7);
+        if (s < -0.5 && !brake && k.v < 18) acc += clamp((-s - 0.5) * 6, 0, 1.5);
       }
       // full flow: everything runs
-      if (k.hot && !set && !brake && k.v < 34) acc += inPark(k.x, k.z) ? 1.2 : 2.4;
+      if (k.hot && !brake && k.v < 34 && !inPark(k.x, k.z)) acc += 2.4;
       // brake and steer together in deep snow is a slash: the tails wash round, the snow goes up, and you keep most of your speed
       const slash = brake && Math.abs(steer) > 0.5 && k.deep > 0.5 && k.v > 7 && !k.done && !buttering && !rail;
       k.slash += ((slash ? Math.sign(steer) : 0) - k.slash) * Math.min(1, dt * 9);
@@ -430,17 +569,51 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
       if (brake) acc -= slash ? 2.6 : rail ? (k.slideKind === "blunt" ? 0.5 : 3) : 7;       // steel has nothing for an edge to bite: pressing the tail on it hardly slows you
       if (buttering) acc -= Math.abs(k.butter) * (0.5 + 0.9 * Math.abs(Math.sin(k.butterSpin)));
       if (k.stun > 0) acc -= 5;
-      else if (!brake && k.v < 3.2) acc = Math.max(acc + 1.8, 1.2);   // a push with the poles, and a step up anything that climbs: nothing strands you
+      else if (!brake && k.v < 7) {
+        const push = 1 - smooth(3, 7, k.v);
+        acc = Math.max(acc + push * (tuck ? 3.4 : 1.8), lerp(acc, tuck ? 2.4 : 1.2, push));
+      }
       k.v = Math.max(0, k.v + acc * dt);
       if (k.done && k.v < 0.5) { k.v = 0; k.stopped = true; return; }
 
       const vh = k.v * inv, nx = k.x + sx * vh * dt, nz = k.z + sz * vh * dt; let hn = H(nx, nz, sx, sz);
       const follow = (hn - k.y) / dt;                           // how fast you would have to drop to stay on the snow
       const bare = (groundAt(k.x + sx * 0.7, k.z + sz * 0.7) - groundAt(k.x, k.z)) / 0.7, J = inPark(k.x, k.z) ? jumpAt(k.x, k.z) : hitAt(k.x, k.z);
+      // The ski tip passes the edge before the boot. Sample the trailing
+      // contact for both a manual release and a natural departure. The
+      // front contact flattens out here and would add horizontal speed.
+      const approach = !rail && k.on === "park" && k.v > 5 ? railEntry(k.x, k.z, way) : null;
+      const kicker = J?.lipAt && k.z > J.lipAt(k.x - J.mid(k.z)) - 1.5;
+      const nearLip = J?.lipAt && k.z <= J.lip ? smooth(J.lip - 10, J.lip - 1, k.z) : 0;
+      const knuckle = !rail && k.on === "park" ? knuckleAt(k.x, k.z) : null;
+      k.knuckle = !!knuckle;
+      const onKnuckle = knuckle ? smooth(knuckle.knuckleZ - 1.2, knuckle.knuckleZ + knuckle.knuckle * .45, k.z) * (1 - smooth(knuckle.land0 - .4, knuckle.land0 + 1.2, k.z)) : 0;
+      if (!rail && moves.ground(dt, nearLip, onKnuckle)) { popT = .05; popP = 1; }
+      const pitch = kicker ? groundAt(k.x, k.z) - groundAt(k.x - sx, k.z - sz) : 0;
+      const speed = kicker ? k.v / Math.hypot(1, pitch) : vh;
       // a lip can only throw you as steeply as it is built: steel met side-on lifts you onto it, it does not fire you into the sky
       let throws = vh * (bare + 0.42);
       if (!J && !rail && follow > vh * -0.2) throws = Math.min(throws, vh * ((groundAt(k.x + sx * 9, k.z + sz * 9) - groundAt(k.x - sx * 9, k.z - sz * 9)) / 18 + WALL));
-      if (popT > 0 && k.stun <= 0) {
+      // Load the last section of transition. A release just below the rim
+      // uses the wall normal at takeoff, even between two physics ticks.
+      const wallRun = pipe && k.z < PIPE.end - 31 && k.v > 8 && !k.stun && !brake &&
+        Math.abs(k.x - PIPE.x) < PIPE.half - .5 && (nx - k.x) * (k.x - PIPE.x) > 0;
+      const loadingWall = wallRun && Math.abs(nx - PIPE.x) > PIPE.half - 4;
+      // Buffer a slightly early tap until the marked snow lip. Never
+      // wait on a rider steering away, braking or passing beside the jib.
+      const loadingRail = approach && !brake && k.z < approach.lip && approach.lip - k.z < vh * .28;
+      if ((loadingWall || loadingRail) && popT > 0) popT = Math.max(popT, dt * 2);
+      if (wallRun && Math.abs(nx - PIPE.x) >= PIPE.half - .5) {
+        const side = Math.sign(nx - PIPE.x);
+        const spring = popT > 0 ? 1 + popP : k.crouch;
+        popT = 0;
+        k.air = true; k.airT = 0; k.y = hn; k.load = 0;
+        takeOff(true, tuck, brake, steer);
+        from = pipeSection(k.z);
+        spinOk = Math.abs(steer) <= .25;
+        pipeDir = -side;
+        point(wallExit(k, side, spring, groundAt));
+      } else if (popT > 0 && !loadingWall && !loadingRail && k.stun <= 0) {
         // a pop: straight up off the snow, on top of whatever the slope or the lip was already giving you. How far it carries is down to your speed alone.
         // Hardly moving, you hop on the spot
         popT = 0;
@@ -448,17 +621,41 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
         if (jumped) {
           // Off the steel: up, and away to the side you are steering. Hands off, you still drift clear of it, so you come down beside it and not back on top
           const side = Math.abs(steer) > 0.25 ? 0 : Math.sign(k.spin) || (k.x < lineX(rail, k.z) ? -1 : 1);
-          k.vy = Math.max(k.vy * 0.35, -0.35) + OUT + OUT_SPRUNG * popP;
           k.a += steer * KICK; way = k.a + side * clamp((rail.hw + 0.55) / (Math.max(vh, 4) * 0.8), 0, KICK);
+          // Pop relative to the downhill snow. Forcing positive world
+          // velocity off a steep rail sent riders over the entire runout.
+          const hop = OUT + OUT_SPRUNG * popP;
+          const duration = .76 + .18 * popP;
+          const launch = (t, gap) => {
+            const d = Math.log1p(DRAG * vh * t) / DRAG;
+            const snow = groundAt(k.x + Math.sin(way)*d, k.z + Math.cos(way)*d);
+            return (snow + gap - k.y) / t + .5 * GRAV * t;
+          };
+          // Clear a rising A-frame or box before meeting the downslope.
+          k.vy = Math.min(hop + .4, Math.max(launch(duration,0), launch(.24,.3), launch(.44,.15), launch(.65,.15)));
           railCool = COOL; off = rail;
+        } else if (approach && k.z >= approach.lip - .1) {
+          k.vy = hopOn(approach, vh, popP);
+        } else if (J?.lipAt) {
+          k.vy = (kicker ? speed * pitch : given) + lipPop(popP, speed);
         } else k.vy = given + (nose ? 0.4 : 0) + (J && J.bend !== 0 ? LIP + LIP_SPRUNG * popP : (POP + SPRUNG * popP) * lerp(0.8, 1, smooth(2, 10, k.v)));
-        k.air = true; k.airT = 0; k.vh = vh; k.slide = false; k.load = 0; takeOff(true, tuck, brake, steer, jumped); k.nollie = nose; tail = low;
+        k.air = true; k.airT = 0; k.vh = jumped ? vh : speed; k.slide = false; k.load = 0; takeOff(true, tuck, brake, steer, jumped); k.nollie = nose; tail = low;
         if (jumped) hn = H(nx, nz, sx, sz);
-        k.y += k.vy * dt; k.high = Math.max(0, k.y - hn);       // up from where you stood, not from the snow ahead: on a slope that snow is already lower
-      } else if (follow < k.vy - GRAV * dt - Math.max(0.3, k.v * 0.03) && k.v > 5 && !(rail && steelTop(rail, nz) >= 0)) {   // steel holds you until it ends
-        // the snow falls away faster than you can: you are in the air
-        const spring = k.crouch; k.nollie = spring > 0.2 && k.butter > PRESS; tail = spring > 0.2 && k.butter < -PRESS; k.air = true; k.airT = 0; k.vh = vh; k.slide = false; takeOff(spring > 0.2, tuck, brake, steer);
-        if (spring > 0) k.vy += (hit || from ? 1 : 0.6) * (LIP + LIP_SPRUNG * spring);       // riding off a lip in a crouch springs for you
+        k.y += k.vy * dt - .5 * GRAV * dt * dt;
+        k.vy -= GRAV * dt;
+        k.high = Math.max(0, k.y - hn);       // up from where you stood, not from the snow ahead: on a slope that snow is already lower
+      } else if (!approach && !(pipe && Math.abs(k.x - PIPE.x) > PIPE.floor) && follow < k.vy - GRAV * dt - Math.max(0.3, k.v * 0.03) && k.v > 5 && !(rail && steelTop(rail, nz) >= 0)) {   // steel holds you until it ends
+        if (kicker) {
+          k.vy = speed * pitch;
+          // On a guided kicker sight the landing instead of the next few metres
+          // of snow. Never correct a player's carve or steer in flight.
+          if (input?.line && input.line !== "P" && !steer && J.sweet > nz) {
+            const target = Math.atan2(routeX(input.line, J.sweet) - nx, J.sweet - nz);
+            point(way + clamp(target - way, -.017, .017));
+          }
+        }
+        const spring = k.crouch; k.nollie = spring > 0.2 && k.butter > PRESS; tail = spring > 0.2 && k.butter < -PRESS; k.air = true; k.airT = 0; k.vh = speed; k.slide = false; takeOff(spring > 0.2, tuck, brake, steer);
+        if (spring > 0) k.vy += kicker ? lipPop(spring, speed) : (hit || from ? 1 : 0.6) * (LIP + LIP_SPRUNG * spring);
         k.y += k.vy * dt - 0.5 * GRAV * dt * dt; k.vy -= GRAV * dt;
         k.high = Math.max(0, k.y - hn);
       } else {
@@ -484,11 +681,18 @@ export function createSkier({ groundAt, emit = () => {}, surface = surfaceAt }) 
   }
 
   // dt can be any length: the motion is worked out in small even steps
-  function step(dt, steer, brake, tuck = false, grab = false, butter = 0) {
+  function step(dt, steer, brake, tuck = false, grab = false, butter = 0, input = null) {
     carry += Math.min(dt, 0.1);
-    while (carry >= 1 / 120) { carry -= 1 / 120; sub(1 / 120, steer, brake, tuck, grab, butter); }
+    while (carry >= 1 / 120) { carry -= 1 / 120; sub(1 / 120, steer, brake, tuck, grab, butter, input); }
   }
   // ask for a pop. Asked a moment early, or in the last of the air, it still goes off when the skis are next on the snow
   function pop() { popT = 0.14; popP = 0.35; }
-  return { k, begin, step, pop, obstacles, get rail() { return rail; } };
+  function cancelInput() { popT = popP = pressT = k.crouch = 0; fresh = true; }
+  function special(id) {
+    if (typeof id !== "string") return;
+    if (k.slide && !moves.pending && !k.move) { pop(); return; }
+    if (k.move && k.air && flightTime - k.airT > .55) releasedAt = k.airT;
+    moves.request(id);
+  }
+  return { k, begin, step, pop, cancelInput, obstacles, special, get rail() { return rail; } };
 }

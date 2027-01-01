@@ -2,28 +2,33 @@
 // path to the lift use deck coordinates, transformed to the mountain at render time.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { clamp, LIFT, smooth } from "./land.js";
+import { clamp, LIFT, lerp, smooth } from "./land.js";
 import { LODGE, PATIO, TRAIL_BOARD, from } from "./places.js";
-import { HEX, loadFigure, boardBindings, packMaterial } from "./assets.js";
-import { TROPHY, RESORTS } from "../../shared/content.js";
+import { HEX, loadFigure, riderGear, rigJoints, packMaterial } from "./assets.js";
+import { createBody } from "./pose.js";
+import { TROPHY, RESORTS, FILMS } from "../../shared/content.js";
+import { lodgeViews } from "./lodge-views.js";
 
 const locals = [
-  ["Kenta", 1.65, 2.4, "torii", "night"],
-  ["Sora", -2.9, -.7, "larch", "moss"],
-  ["Mina", -2.4, 2.5, "blossom", "plum"],
-  ["Haru", 2.6, .4, "moss", "larch"]
+  ["Kenta", .98, -2.48, "torii", "night", -1.32],
+  ["Sora", -2.85, -.91, "larch", "moss", -1.93]
+];
+const chairs = [
+  { x: .65, z: 1.64, yaw: .07 },
+  { x: 2.56, z: 2.7, yaw: -.98 }
 ];
 const stop = (id, label, x, z, radius = 2.6) => ({ id, label, x, z, radius });
 const inside = [
   stop("board", "Inspect Notice Board", -4.12, -.3, 2.8),
   stop("sill", "Inspect Shot Glasses", 3.88, -.2, 2.8),
   stop("door", "Exit to Village Square", -1.6, 4.7, 2.7),
+  ...chairs.map(({x,z}, i) => stop("seat" + i, "Sit by the fire", x, z)),
   ...locals.map(([name, x, z], i) => stop("npc" + i, "Talk to " + name, x, z, 2.6))
 ];
 const localPoint = p => from({ x: 0, z: 0, yaw: -PATIO.yaw }, p.x - PATIO.x, p.z - PATIO.z);
-const station = localPoint(LIFT.bottom), entrance = localPoint(from(LODGE, -2.4, 5.6));
-const porch = { ...localPoint(from(LODGE, -2.4, 7.75)), yaw: LODGE.yaw };
-const spawn = localPoint(from(LODGE, -2.4, 8.15));
+const station = localPoint(LIFT.bottom), entrance = localPoint(from(LODGE, -2.6, 4.68));
+const porch = { ...localPoint(from(LODGE, -2.6, 7.75)), yaw: LODGE.yaw };
+const spawn = localPoint(from(LODGE, -2.6, 8.15));
 const inward = (x,z) => ({ x,z, yaw: Math.atan2(-x,-z) });
 const rack = inward(4.9,-4.65), notice = inward(-4.8,5.1);
 const benches = [35,-65,-144].map(deg => {
@@ -42,11 +47,13 @@ const onDeck = p => {
   const q = relative(porch, p);
   return Math.max(Math.abs(q.x) - 2.16, Math.abs(q.z) - 1.42);
 };
-const roomObstacles = [[.8, 4.1, 1.28], [-.79, -2.26, 1.53], ...locals.map(([,x,z]) => [x,z,.56])];
+const roomObstacles = [[.8, 4.1, 1.03], [-.79, -2.26, 1.53], ...locals.map(([,x,z]) => [x,z,.56]),
+  ...chairs.map(({ x,z }) => [x,z,.74])];
 // Capsules follow the long axis of each prop, with space for shoulders at the ends.
 const solids = [
   [inward(0,0), 0, 1.32], ...benches.map(b => [b, 1.12, .61]),
   [rack, 1.16, .97], [notice, 1.14, .69],
+  ...[-3.88, -1.32].map(x => [localPoint(from(LODGE,x,6.01)), 0, .39]),
   [localPoint(from(LODGE,6.2,6.1)), 0, 1.56],
   [localPoint(from(LODGE,-6.8,5.9)), 0, .95],
   [localPoint(from(LODGE,1.8,6.1)), 0, .95]
@@ -112,34 +119,20 @@ function openPorch(mesh) {
 
 // The same stand clip supplies the neutral pose for every pair of walking legs.
 // Boots and gloves share joints with the long equipment in the skier pack.
-function figure(source, ski, boots, goofy = false) {
-  const root = source.scene.clone(), joint = name => root.getObjectByName(name);
+export function figure(source, ski, boots, goofy = false, player = false) {
+  const root = (boots ? ski : source).scene.clone(), joint = name => root.getObjectByName(name);
   const board = !!joint("board");
-  if (board && boots) {
-    joint("board").visible = false;
-    for (const side of ["L", "R"]) {
-      joint("shin_" + side).add(ski.scene.getObjectByName("ski_" + side).clone());
-      joint("hand_" + side).name = "pole_" + side;
-    }
-  }
-  const mixer = new THREE.AnimationMixer(root);
-  mixer.clipAction((boots ? ski : source).animations.find(c => c.name === "stand")).play();
-  mixer.update(0);
-  if (goofy) {
-    // Reflect each joint's local frame along with the winding-corrected meshes.
-    boardBindings(root)(true);
-    root.traverse(o => {
-      o.position.x *= -1;
-      o.quaternion.y *= -1;
-      o.quaternion.z *= -1;
-    });
+  if (boots) {
+    const mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(ski.animations.find(c => c.name === "stand")).play();
+    mixer.update(0);
   }
   const paints = new Map();
   root.traverse(o => {
     if (!o.isMesh) return;
     const limb = o.parent.name, name = o.material.name;
-    if (boots && /^ski_/.test(limb) && !["rubber", "steel_galv", "cable"].includes(name)) o.visible = false;
-    if (boots && !board && /^pole_/.test(limb) && !["pants", "rubber"].includes(name)) o.visible = false;
+    if (!player && /^ski_/.test(limb) && !["rubber", "steel_galv", "cable"].includes(name)) o.visible = false;
+    if (!player && /^pole_/.test(limb) && !["pants", "rubber"].includes(name)) o.visible = false;
     const key = name === "ski" ? "deck" : name === "sign_blue" ? "jacket" : name;
     if (["helmet","jacket","pants","deck"].includes(key) && !(key === "pants" && /^pole_|^hand_/.test(limb))) {
       if (!paints.has(key)) paints.set(key, o.material.clone());
@@ -153,84 +146,132 @@ function figure(source, ski, boots, goofy = false) {
   const held = new THREE.Group();
   held.name = "carried_gear";
   held.visible = false;
-  if (boots) {
-    if (board) {
-      const deck = source.scene.getObjectByName("board")?.clone();
-      if (deck) {
-        deck.visible = true;
-        deck.traverse(o => { if (o.isMesh) o.visible = true; });
-        deck.position.set(.2, .92, .04);
-        deck.rotation.set(.15, 0, 1.15);
-        held.add(deck);
-      }
-    } else {
-      for (const side of ["L", "R"]) {
-        const skiMesh = skisOrSki(ski, side);
-        if (!skiMesh) continue;
-        skiMesh.position.set(side === "L" ? -.04 : .04, 0, 0);
-        held.add(skiMesh);
-      }
-      held.position.set(.16, 1.18, -.08);
-      held.rotation.set(.2, .1, .95);
-    }
+  if (player && boots) {
+    held.position.set(.40, 1.01, .26);
+    held.rotation.set(.25, .12, 1.38);
     root.add(held);
   }
+  // Keep the fitted player separate from the lodge locals in stock clothing.
+  const gear = player && riderGear(root, board, boots ? held : null);
+  const stance = player && !boots && createBody(), apply = stance && rigJoints(root);
+  const rest = { x:0, y:0, z:0, v:0, air:false, spin:0, flip:0, lean:0, walk:true };
   return { root, hold: held, pose(kit, t, stride, bounce, look = 0, carry = false) {
     for (const [key, mat] of paints) if (HEX[kit[key]]) mat.color.set(HEX[kit[key]]);
+    if (gear) gear.update(kit,rest,t,false);
+    if (stance) {
+      rest.look = look;
+      apply(stance.update(rest,{ board, goofy, kit, time:t, dt:1/60 }));
+      return;
+    }
     bones.forEach((b,i) => b.quaternion.copy(neutral[i]));
     bones[0].rotateX(stride); bones[1].rotateX(-stride);
-    bones[2].rotateX(-stride * .8); bones[3].rotateX(stride * .8);
-    if (carry) {
-      bones[3].rotateX(-1.05);
-      bones[3].rotateZ(-.35);
-    }
+    if (!carry) bones[2].rotateX(-stride * .8);
+    bones[3].rotateX(stride * .8);
     bones[4].rotateY(look);
     joint("pelvis").position.y = y + .005 * Math.sin(t * 1.9) + bounce;
     held.visible = !!carry;
   }};
 }
-function skisOrSki(ski, side) {
-  const node = ski.scene.getObjectByName("ski_" + side)?.clone();
-  if (!node) return null;
-  node.visible = true;
-  node.traverse(o => { if (o.isMesh) o.visible = !/^pole_/.test(o.parent?.name || ""); });
-  return node;
-}
 
-// Paint the existing outer pane with a distant blue-hour ridge. The inner
-// glazing remains reflective and the snow and casement are real pack geometry.
-function winterWindow(node) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024; canvas.height = 512;
-  const g = canvas.getContext("2d"), sky = g.createLinearGradient(0,0,0,512);
-  sky.addColorStop(0,"#10284d"); sky.addColorStop(.7,"#809dc1"); sky.addColorStop(1,"#d1e2f1");
-  g.fillStyle = sky; g.fillRect(0,0,1024,512);
-  for (let i = 0; i < 3; i++) {
-    g.fillStyle = ["#587699","#365879","#1c3857"][i];
-    g.beginPath(); g.moveTo(0,512);
-    for (let x = 0; x <= 1024; x++) {
-      const peak = Math.max(0, 160 - Math.abs(x - 588) * .52);
-      const y = 336 + i * 52 - (i ? 0 : peak) + 17 * Math.sin(x * .022 + i * 2) + 5 * Math.cos(x * .097);
-      g.lineTo(x, y - (i === 2 ? 45 * (1 - Math.abs(x % 25 - 12) / 12) : 0));
-    }
-    g.lineTo(1024,512); g.fill();
-  }
-  g.fillStyle = "#eefaffaa";
-  for (let i = 1; i < 280; i++) {
-    g.beginPath(); g.arc((i * 377) % 1024, (i * i * 71.3) % 512, .5 + i % 3 * .55, 0, 2 * Math.PI); g.fill();
-  }
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
-  node.traverse(o => {
-    if (!o.isMesh) return;
-    if (o.material.name === "glass_dark") o.material = new THREE.MeshStandardMaterial({ color: 0x6884ab, transparent: true, opacity: .13, roughness: .22 });
-    if (o.material.name !== "ice") return;
-    const pos = o.geometry.attributes.position, uv = [];
-    for (let i = 0; i < pos.count; i++) uv.push(.5 + pos.getZ(i) / 3.56, (pos.getY(i) - .08) / 1.72);
-    o.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    o.material = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide });
+// Both boards share these prints. Use the same thumbnails as the inspect sheet,
+// requesting them only on inspection. Keep the printed cards offline or without CORS.
+function filmPrints(room, deck) {
+  const prints = FILMS.slice(0,2).map((film,i) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512; canvas.height = 352;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff4d9"; g.fillRect(0,0,512,352);
+    g.fillStyle = i ? "#314c57" : "#882c1a"; g.fillRect(12,12,488,272);
+    g.fillStyle = "#fff4d9"; g.font = "bold 40px sans-serif"; g.textAlign = "center";
+    g.fillText(film.title.split(" - ")[0],256,154,440);
+    g.font = "24px sans-serif"; g.fillText(film.where,256,208,428);
+    g.fillStyle = "#28221e"; g.font = "bold 26px sans-serif";
+    g.fillText("Blaize Kelly   /   " + film.length,256,327);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(.76,.52),new THREE.MeshStandardMaterial({ map }));
+    const s = i ? 1 : -1;
+    print.position.set(-4.004,1.52,-.3+s*.94);
+    print.rotation.set(0,Math.PI/2,.062*s,"YXZ");
+    room.add(print);
+    const copy = print.clone();
+    const p = from(notice,s*.42,.12);
+    copy.position.set(p.x,1.33,p.z);
+    copy.rotation.y = notice.yaw;
+    deck.add(copy);
+    return () => {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.referrerPolicy = "no-referrer";
+      image.onload = () => {
+        if (image.naturalWidth <= 120) return;
+        const crop = Math.floor(image.naturalWidth * 9/16);
+        g.drawImage(image,0,(image.naturalHeight-crop)/2,image.naturalWidth,crop,12,12,488,272);
+        map.needsUpdate = true;
+      };
+      image.src = film.thumbFallback;
+    };
   });
+  return () => { while (prints.length) prints.pop()(); };
 }
 
+// Upholstered chairs face the stove. Their positions also drive collision and seated views.
+function hearth(room) {
+  const oak = new THREE.MeshStandardMaterial({ color: 0x713c23, roughness: .68 });
+  const wool = new THREE.MeshStandardMaterial({ color: 0x733429, roughness: .97 });
+  for (const chair of chairs) {
+    const frame = new THREE.Group();
+    frame.position.set(chair.x,0,chair.z);
+    frame.rotation.y = chair.yaw;
+    room.add(frame);
+    const block = (material, x,y,z, width,height,depth, tilt = 0) => {
+      const part = new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),material);
+      part.position.set(x,y,z); part.rotation.x = tilt;
+      part.castShadow = part.receiveShadow = true;
+      frame.add(part);
+    };
+    for (const side of [-.37,.37]) {
+      for (const z of [-.28,.29]) block(oak,side,.32,z,.072,.64,.072);
+      block(oak,side,.646,0,.118,.064,.83);
+    }
+    block(oak,0,.285,0,.82,.082,.74);
+    block(wool,0,.396,0,.68,.15,.71);
+    block(oak,0,.68,-.373,.81,.81,.06,-.17);
+    block(wool,0,.745,-.302,.675,.635,.14,-.17);
+  }
+}
+
+// Layered, tapered flame ribbons share one soft alpha gradient and move independently.
+function flames(parent, x,y,z, scale) {
+  const group = new THREE.Group();
+  group.position.set(x,y,z); group.scale.setScalar(scale);
+  parent.add(group);
+  const canvas = document.createElement("canvas");
+  canvas.width = 64; canvas.height = 128;
+  const g = canvas.getContext("2d");
+  const gradient = g.createLinearGradient(0,0,0,128);
+  gradient.addColorStop(0,"#ff571500");
+  gradient.addColorStop(.37,"#ff521975");
+  gradient.addColorStop(.78,"#ff9b26cc");
+  gradient.addColorStop(.95,"#fff6c8ee");
+  gradient.addColorStop(1,"#ffd25800");
+  g.fillStyle = gradient;
+  g.beginPath(); g.moveTo(31,0);
+  g.bezierCurveTo(14,45,66,47,57,107);
+  g.bezierCurveTo(52,132,9,138,6,105);
+  g.bezierCurveTo(0,72,40,69,31,0); g.fill();
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  for (let i = 0; i < 13; i++) group.add(new THREE.Sprite(mat));
+  return t => {
+    group.children.forEach((f,i) => {
+      const h = .57 + .17*Math.sin(t*7+i*2) + .14*Math.cos(t*13+i) + (i % 3 ? 0 : .24);
+      f.scale.set(.29 + .09*Math.cos(t*6+i), h, 1);
+      f.position.set(.24*Math.sin(i*2.4) + .036*Math.cos(t*4+i), h*.47, .175*Math.cos(i*2.4));
+    });
+  };
+}
 // The hollow profiles run from the underside over the lip and back to the inside floor.
 function sillGlasses(room, scene) {
   const shelf = new THREE.Group();
@@ -276,7 +317,7 @@ function sillGlasses(room, scene) {
   };
 }
 
-export function lodge({ scene, groundAt, lite, lamps }) {
+export function lodge({ scene, groundAt, lite, lamps, renderer }) {
   const room = new THREE.Scene(), deck = new THREE.Group(), player = new THREE.Group();
   player.name = "player";
   room.background = new THREE.Color(0x284361);
@@ -289,7 +330,10 @@ export function lodge({ scene, groundAt, lite, lamps }) {
   };
   const ember = light(room, 0xff701e, 7, 5, .8,.51,3.72);
   light(room, 0xffb75d, 5, 5, 3.69,2.25,.98);
-  light(room, 0x8cc7ff, 9, 6, 4.2,1.85,-.2);
+  const daylight = light(room, 0xb5d8ff, 9, 8, 4.38,1.85,-.2);
+  const views = lodgeViews(renderer, scene, room, lite, groundAt);
+  const showFilms = filmPrints(room, deck);
+  hearth(room);
   light(room, 0xffce91, 9, 7, -2.45,2.9,-.4);
   const fill = new THREE.SpotLight(0xffd39c, 19, 11, 1.34, .8, 1.5);
   fill.position.set(.25,3.12,.15); fill.castShadow = true;
@@ -313,17 +357,8 @@ export function lodge({ scene, groundAt, lite, lamps }) {
     new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: .78, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
   fireGlow.rotation.x = -Math.PI / 2; fireGlow.position.y = .04; deck.add(fireGlow);
-  const flame = new THREE.Group();
-  const coal = new THREE.MeshBasicMaterial({ color: 0xff8323 });
-  const core = new THREE.MeshBasicMaterial({ color: 0xffdf69 });
-  const tongue = new THREE.ConeGeometry(.13,.56,6);
-  for (let i = 0; i < 9; i++) {
-    const f = new THREE.Mesh(tongue, i % 3 ? coal : core);
-    f.position.set(.24*Math.sin(i*2.4), .26, .24*Math.cos(i*2.4));
-    f.rotation.z = .27*Math.sin(i);
-    flame.add(f);
-  }
-  flame.position.y = .52; deck.add(flame);
+  const fire = flames(deck, 0,.47,0,1);
+  const stove = flames(room,.8,.433,3.726,.31);
   const loader = new GLTFLoader();
   const pack = name => loader.loadAsync(new URL("../assets/" + name + ".glb", import.meta.url).href);
   let door, updateGlasses, interiorReadyDone = false, boardAsked = false;
@@ -332,7 +367,9 @@ export function lodge({ scene, groundAt, lite, lamps }) {
   const interiorReady = Promise.all([
     pack("lodge_interior").then(({ scene: model }) => {
       door = model.getObjectByName("lodge_door");
-      winterWindow(model.getObjectByName("lodge_windowsill"));
+      model.getObjectByName("lodge_windowsill").traverse(o => {
+        if (o.material?.name === "ice") o.visible = false;
+      });
       model.getObjectByName("lodge_sill_glasses").visible = false;
       updateGlasses = sillGlasses(room, scene);
       model.traverse(o => {
@@ -343,9 +380,9 @@ export function lodge({ scene, groundAt, lite, lamps }) {
       room.add(model);
     }),
     ski.then(ski => {
-      locals.forEach(([,x,z,jacket,pants],i) => {
+      locals.forEach(([,x,z,jacket,pants,yaw],i) => {
         const actor = figure(ski, ski, true);
-        actor.root.position.set(x,-.03,z); actor.root.rotation.y = Math.atan2(-x,-z);
+        actor.root.position.set(x,-.03,z); actor.root.rotation.y = yaw;
         actor.root.scale.y = [.99,.96,.93,1.02][i];
         actor.kit = { jacket, pants, helmet: ["night","snow","larch","night"][i] };
         actors.push(actor); room.add(actor.root);
@@ -356,7 +393,7 @@ export function lodge({ scene, groundAt, lite, lamps }) {
   interiorReady.catch(() => {});
   function addRigs(ride, source, skis) {
     function add(key, boots, goofy = false) {
-      const rig = figure(source, skis, boots, goofy);
+      const rig = figure(source, skis, boots, goofy, true);
       rig.root.visible = false;
       rigs[key] = rig; player.add(rig.root);
     }
@@ -408,35 +445,43 @@ export function lodge({ scene, groundAt, lite, lamps }) {
       const pulse = 1 + .08*Math.sin(t*8) + .05*Math.cos(t*13);
       fireLamp.power = 16 * pulse;
       fireGlow.material.opacity = .74 * pulse;
-      flame.children.forEach((f,i) => {
-        f.scale.y = .82 + .29*Math.sin(t*7+i*2) + .14*Math.cos(t*13+i);
-        f.position.y = f.scale.y * .27;
-      });
+      fire(t);
       if (S.kit?.ride === "board" && !boardAsked) {
         boardAsked = true;
         Promise.all([loadFigure("board"), ski]).then(([board, skis]) => addRigs("board",board,skis)).catch(() => {});
       }
-      if (!w || (w.indoor && !interiorReadyDone)) return;
+      if (!w || (w.indoor && !interiorReadyDone)) {
+        views(camera, E.J, null);
+        return;
+      }
+      if (w.inspect === "board") showFilms();
       const indoor = w.indoor;
       const parent = indoor ? room : scene;
       if (player.parent !== parent) parent.add(player);
       const flicker = S.calm ? 1 : 1 + .055 * Math.sin(t * 8) + .04 * Math.cos(t * 13);
-      if (indoor) {
+      if (indoor || w.open) {
         updateGlasses(S.hasGlass);
-        ember.intensity = 7 * flicker;
+        stove(t);
+        daylight.intensity = 2.8 + 15 * E.sunAmt;
+        daylight.color.copy(E.hor).lerp(E.sunCol,.23);
+        ember.intensity = 9 * flicker;
         door.rotation.y = -1.48 * w.open;
         actors.forEach((actor,i) => {
           actor.root.visible = !w.inspect || w.inspect === "npc" + i;
+          const [,x,z,,,yaw] = locals[i];
+          actor.root.rotation.y = w.inspect ? Math.atan2(-x,-z) : yaw;
           actor.pose(actor.kit,t + i * 5,0,0);
         });
+        player.visible = false;
       }
+      views(camera, E.J, w);
       player.visible = (!w.inspect && !w.open && !w.firstPerson) || w.inspect === "rack";
       const ride = S.kit.ride, key = ride === "board" && S.kit.stance === "goofy" ? "goofy" : ride;
       const rig = w.clipped ? rigs[key] || rigs.ski : rigs[ride + "Boots"] || rigs.skiBoots;
       if (!rig) return;
       for (const other of Object.values(rigs)) other.root.visible = other === rig;
       const gait = w.clipped ? 0 : w.motion;
-      const look = Math.atan2(Math.sin((w.yaw || 0) - (w.facing || 0)), Math.cos((w.yaw || 0) - (w.facing || 0)));
+      const look = clamp(Math.atan2(Math.sin(w.yaw - w.facing), Math.cos(w.yaw - w.facing)), -.86,.86);
       const carry = !w.clipped && !w.parked;
       rig.pose(S.kit, t, Math.sin(w.stride) * .26 * gait, .024 * Math.abs(Math.cos(w.stride)) * gait, look, carry);
       const mountain = !!w.mountain;
@@ -449,16 +494,15 @@ export function lodge({ scene, groundAt, lite, lamps }) {
 }
 
 
-// Input, proximity and the camera share a single walking state. Only game.js
-// changes phases, including the cut at the end of the door swing.
+// Input, proximity and the camera share a single walking state.
 export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain = false, x, z, yaw, facing, clipped = false, parked = true } = {}) {
   const across = Math.atan2(-spawn.x,-spawn.z);
-  const w = { indoor, mountain, x: mountain ? x : indoor ? -.51 : spawn.x, z: mountain ? z : indoor ? -.43 : spawn.z,
-    yaw: mountain ? yaw : indoor ? -.14 : across, facing: mountain ? (facing ?? yaw) : indoor ? 0 : across, motion: 0, stride: 0,
+  const w = { indoor, mountain, x: mountain ? x : indoor ? -1.6 : spawn.x, z: mountain ? z : indoor ? 3.3 : spawn.z,
+    yaw: mountain ? yaw : indoor ? 2.65 : across, facing: mountain ? (facing ?? yaw) : indoor ? 2.65 : across, motion: 0, stride: 0,
     clipped, parked: mountain ? false : parked, open: 0, inspect: null, near: null, y: 0 };
   const spots = mountain ? [] : indoor ? inside : outside;
   const keys = new Set();
-  let stickX = 0, stickY = 0, step = 0, tilt = 0, vx = 0, vz = 0;
+  let stickX = 0, stickY = 0, step = 0, tilt = 0, vx = 0, vz = 0, arrival = 0;
   const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
   function nearby() {
     let best = Infinity, next = null;
@@ -466,18 +510,24 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       const distance = Math.hypot(w.x - s.x, w.z - s.z);
       // Give a wall fixture priority when pressed up against it, even with a host beside it.
       const score = distance - (["board","sill"].includes(s.id) && distance < 1.37 ? 1.2 : 0);
+      if (s.id === "door" && (s.x-w.x)*Math.sin(w.yaw) + (s.z-w.z)*Math.cos(w.yaw) < 0) continue;
       if (distance <= s.radius && score < best) { next = s; best = score; }
     }
     if (w.near !== next) { w.near = next; prompt(next); }
   }
   function move(dt) {
     if (w.inspect || w.open) return;
+    arrival = Math.max(0,arrival - dt / .32);
     const held = (...names) => Number(names.some(n => keys.has(n)));
-    w.yaw += (held("q") - held("e")) * dt * 1.73;
-    const side = stickX + held("d","arrowright") - held("a","arrowleft");
+    w.yaw += (held("q","arrowleft") - held("e","arrowright")) * dt * 1.96;
+    const side = stickX + held("d") - held("a");
     const ahead = stickY + held("w","arrowup") - held("s","arrowdown");
     const length = Math.hypot(side,ahead);
-    const speed = indoor ? 2.35 : w.clipped ? 8 : mountain ? 4.4 : 5.6;
+    if (w.seat) {
+      if (length <= .1) return;
+      sit(null);
+    }
+    const speed = indoor ? 2.35 : w.clipped ? 8 : mountain ? 4.4 : 3.9;
     const x0 = w.x, z0 = w.z;
     let wantX = 0, wantZ = 0;
     if (length > .02) {
@@ -486,7 +536,7 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       wantX = Math.sin(a) * speed * mag;
       wantZ = Math.cos(a) * speed * mag;
     }
-    const chase = 1 - Math.exp(-dt * (length > .02 ? 11 : 8));
+    const chase = 1 - Math.exp(-dt * (length > .02 ? 15 : 24));
     vx += (wantX - vx) * chase;
     vz += (wantZ - vz) * chase;
     if (Math.hypot(vx, vz) < .02 && length <= .02) vx = vz = 0;
@@ -510,13 +560,11 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       w.x = Math.max(-260, Math.min(260, w.x));
     }
     const lookGap = wrap(w.yaw - w.facing);
-    const moving = Math.hypot(vx, vz) > .18;
-    if (moving && ahead > .15) w.facing += lookGap * (1 - Math.exp(-dt * 7.5));
-    else if (Math.abs(lookGap) > 35 * Math.PI / 180) w.facing += lookGap * (1 - Math.exp(-dt * 5.5));
-    else if (moving) {
+    const moving = length > .02 && Math.hypot(vx, vz) > .18;
+    if (moving) {
       const travel = Math.atan2(vx, vz);
       w.facing += wrap(travel - w.facing) * (1 - Math.exp(-dt * 10));
-    }
+    } else if (Math.abs(lookGap) > 35 * Math.PI / 180) w.facing += lookGap * (1 - Math.exp(-dt * 5.5));
     w.head = w.yaw;
     if (mountain) w.y = elevation(w.x, w.z);
     const d = Math.hypot(x0-w.x,z0-w.z);
@@ -527,6 +575,23 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       if (!w.clipped) sound(indoor || (!mountain && onDeck(w) <= 0) ? "step_wood" : "step_snow");
     }
     nearby();
+    if (w.near?.id === "door" && ahead > .1) {
+      const q = indoor ? w : relative(lodgeBase, w);
+      const through = indoor ? q.z > 3.8 && wantZ > .2 : q.z < 5.68 && Math.cos(w.yaw - LODGE.yaw) < -.45;
+      if (through && Math.abs(q.x - (indoor ? -1.6 : -2.6)) < .56) return "door";
+    }
+  }
+  function sit(id) {
+    w.seat = id ? chairs[Number(id.slice(4))] : null;
+    tilt = 0;
+    if (w.seat) {
+      w.yaw = w.seat.yaw;
+      const standing = from(w.seat, -.85, .12);
+      constrain(standing,true);
+      Object.assign(w,standing);
+      w.near = { id, label: "Stand up" };
+      prompt(w.near);
+    } else nearby();
   }
   function aim(out) {
     const tall = innerWidth < innerHeight;
@@ -558,20 +623,28 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       return point(x * .24,1.52,z * .24,x,1.14,z,46);
     }
     if (w.inspect === "rack") return inspect(rack, tall ? 6.6 : 5.2, tall ? -1.05 : .43);
-    if (w.open) return point(-1.43,1.65,2,-1.6,1.2,4.7,60);
-    const back = tuning.camDistance * (indoor ? .485 : mountain ? .62 : .55);
-    let x = w.x - Math.sin(w.yaw) * back, z = w.z - Math.cos(w.yaw) * back;
-    if (indoor) { x = clamp(x,-3.61,3.54); z = clamp(z,-4.39,4.38); }
-    else if (!mountain) {
-      const eye = relative(lodgeBase,{x,z});
-      if (Math.abs(eye.x) < 8 && eye.z < 6.85) {
-        ({x,z} = from(lodgeBase,eye.x,6.85));
-      }
+    if (w.open) {
+      const step = lerp(1.27,.26,w.open);
+      const eye = indoor ? {x:-1.6,z:4.7-step} : from(lodgeBase,-2.6,4.68+step);
+      return point(eye.x,1.59,eye.z,indoor ? -1.6 : entrance.x,1.59-.09*step,indoor ? 4.7 : entrance.z,68);
     }
-    const dist = Math.hypot(x-w.x,z-w.z);
-    w.firstPerson = dist < 1.08;
-    const y = indoor ? clamp(tuning.camHeight * .81,1.52,2.85) : w.firstPerson ? 1.68 : tuning.camHeight;
-    const ahead = indoor ? 1.14 : 1.45;
+    if (indoor) {
+      w.firstPerson = true;
+      const { x,z } = w.seat || w;
+      Object.assign(out, { x,y:w.seat ? 1.12 : 1.59,z:z + arrival*.75, yaw:w.yaw, pitch:(w.seat ? -.23 : -.09) + tilt*.68, fov:68, roll:0 });
+      return;
+    }
+    let back = tuning.camDistance * (mountain ? .62 : .55);
+    if (!mountain) {
+      // Retract along the viewing axis so a wall never pushes the camera in front of the rider.
+      const q = relative(lodgeBase,w);
+      if (Math.abs(q.x) < 8.1) back *= smooth(6.4, 6.4 + back, q.z);
+    }
+    const x = w.x - Math.sin(w.yaw) * back - Math.sin(LODGE.yaw)*arrival;
+    const z = w.z - Math.cos(w.yaw) * back - Math.cos(LODGE.yaw)*arrival;
+    w.firstPerson = back < 1.08;
+    const third = smooth(.15,2.7,back);
+    const y = mountain ? tuning.camHeight : lerp(1.59,tuning.camHeight,third);
     if (mountain) {
       const gy = elevation(w.x, w.z), cy = elevation(x, z);
       Object.assign(out, { x, y: Math.max(cy + y, gy + 1.55), z,
@@ -579,10 +652,16 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
         fov: tuning.fovBase + 3, roll: 0 });
       return;
     }
-    point(x,y,z,w.x + Math.sin(w.yaw)*ahead,1.12 + tilt,w.z + Math.cos(w.yaw)*ahead,tuning.fovBase + (indoor ? 10 : 3));
+    point(x,y,z,x + Math.sin(w.yaw)*(back+1.45),lerp(1.46,1.12,third) + tilt,z + Math.cos(w.yaw)*(back+1.45),lerp(68,tuning.fovBase + 3,third));
   }
   if (mountain) w.y = elevation(w.x, w.z);
-  return { w, keys, move, aim, spots,
+  return { w, keys, move, aim, spots, sit,
+    cross(previous) {
+      for (const key of previous.keys) keys.add(key);
+      arrival = 1;
+      const heading = indoor ? Math.PI : LODGE.yaw;
+      Object.assign(w, indoor ? {x:-1.6,z:3.95} : from(lodgeBase,-2.6,5.45), { yaw:heading, facing:heading });
+    },
     atRack() { Object.assign(w, from(rack, 1.32, 1.32), { facing: rack.yaw, yaw: rack.yaw, parked: true, clipped: false }); },
     look(dx,dy) { w.yaw -= dx * .0055; tilt = clamp(tilt - dy * .0045,-1,1.3); },
     stick(x,y) { stickX = x; stickY = y; },

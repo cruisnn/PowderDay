@@ -7,10 +7,11 @@ import { clamp, lerp, smooth, LIFT } from "./land.js";
 import { hook } from "./atmos.js";
 import { LIFT_DIR, LIFT_SIDE, LIFT_YAW, LINE_OFF, CHAIR_GAP, PROPS, ROPE, POLES, from } from "./places.js";
 import { GATE, groomed } from "./course.js";
-import { createBody, BONES } from "./pose.js";
+import { createBody, BONES, boardBinding } from "./pose.js";
 import { cloth } from "./cloth.js";
 import { fx } from "./fx.js";
 import { TOKENS, SIGNS_JA, BEYOND_THE_ROPES, STORY_LEAD, KIT } from "../../shared/content.js";
+import { RIDER } from "../../shared/save.js";
 import { HONEST } from "../../shared/safety.js";
 
 const url = (file) => new URL("../assets/" + file, import.meta.url).href;
@@ -195,26 +196,14 @@ const JOINT = /^(board|pelvis|spine|chest|head|arm|forearm|hand|thigh|shin|ski|p
 // Keep an undressed source for the independent boot rigs. A clone shares geometry only.
 const figures = new Map();
 export function loadFigure(ride) {
-  if (!figures.has(ride)) figures.set(ride, new GLTFLoader().loadAsync(url(ride === "board" ? "boarder.glb" : "skier.glb")));
+  if (!figures.has(ride)) {
+    const req = new GLTFLoader().loadAsync(url(ride === "board" ? "boarder.glb" : "skier.glb")).catch((err) => {
+      figures.delete(ride);
+      throw err;
+    });
+    figures.set(ride, req);
+  }
   return figures.get(ride);
-}
-// The board mesh includes asymmetric boots and bindings. Reflect the vertices once
-// for goofy and reverse triangle winding so the rig itself stays right-handed.
-export function boardBindings(node) {
-  const pairs = [];
-  node.traverse(o => {
-    if (!o.isMesh) return;
-    const regular = o.geometry, goofy = regular.clone().scale(-1, 1, 1);
-    if (!goofy.index) goofy.setIndex(Array.from({ length: goofy.attributes.position.count }, (_,i) => i));
-    const index = goofy.index.array;
-    for (let i = 0; i < index.length; i += 3) {
-      const a = index[i]; index[i] = index[i+1]; index[i+1] = a;
-    }
-    pairs.push({ o, regular, goofy });
-  });
-  return mirrored => {
-    for (const p of pairs) p.o.geometry = mirrored ? p.goofy : p.regular;
-  };
 }
 // Rider artwork uses a separate canvas per surface. Keep the original mark and lettering intact.
 function printKit(width, height, draw, brand) {
@@ -232,11 +221,14 @@ function printKit(width, height, draw, brand) {
   }
   return map;
 }
+import { paintDeck } from "./deck-art.js";
+
 function deckPrint(kit) {
   const art = kit.deckGraphic, colour = HEX[kit.deck];
   return printKit(256, 1536, g => {
     g.fillStyle = colour; g.fillRect(0,0,256,1536);
     g.strokeStyle = "#e2eef7"; g.fillStyle = "#f3f7fb"; g.lineWidth = 5;
+    if (paintDeck(g, art, 256, 1536)) return;
     if (art === "checker") {
       for (let y = 0; y < 48; y++) for (let x = y%2; x < 8; x += 2) g.fillRect(x*32,y*32,32,32);
     } else if (art === "topo") {
@@ -348,29 +340,165 @@ function flutter(mesh, k, t, scarf, calm) {
   a.needsUpdate = true; mesh.geometry.computeVertexNormals();
 }
 
+// The GLBs have folds and baked occlusion but no UVs. Project the cut onto each
+// local piece once, so the seams flex with the rig and never swim across a turn.
+function tailor(mesh, joint) {
+  const panel = joint.split("_")[0];
+  if (!["chest","arm","forearm","thigh","shin"].includes(panel)) return;
+  const legs = panel === "thigh" || panel === "shin";
+  if (mesh.material.name !== (legs ? "pants" : "jacket")) return;
+  const geo = mesh.geometry = mesh.geometry.clone();
+  geo.computeBoundingBox();
+  const p = geo.attributes.position, uv = new THREE.BufferAttribute(new Float32Array(p.count*2),2);
+  const { min, max } = geo.boundingBox;
+  for (let i=0;i<p.count;i++) {
+    const u = (p.getX(i)-min.x)/(max.x-min.x);
+    uv.setXY(i,joint.endsWith("_R") ? 1-u : u,(p.getY(i)-min.y)/(max.y-min.y));
+    if (panel === "shin" && p.getY(i)<-.22) p.setY(i,-.22+(p.getY(i)+.22)*.66);
+  }
+  if (panel === "shin") { geo.computeBoundingBox(); geo.computeVertexNormals(); }
+  geo.setAttribute("uv",uv);
+  return panel;
+}
+
+function panelPrint(panel, kit) {
+  const cut = kit.jacketStyle, legs = kit.pantsStyle;
+  const trim = HEX[kit.trim], ink = "#111b29", tape = "#d8e8ea";
+  return printKit(256,256,g => {
+    const block = (colour,x,y,w,h) => { g.fillStyle=colour; g.fillRect(x,y,w,h); };
+    const path = (colour,width,...points) => {
+      g.beginPath(); g.moveTo(points[0],points[1]);
+      for (let i=2;i<points.length;i+=2) g.lineTo(points[i],points[i+1]);
+      if (width) { g.strokeStyle=colour; g.lineWidth=width; g.stroke(); }
+      else { g.fillStyle=colour; g.fill(); }
+    };
+    if (panel === "thigh" || panel === "shin") {
+      block(HEX[kit.pants],0,0,256,256);
+      const knee = panel === "thigh" ? 210 : 48;
+      // Bias-cut knee darts and abrasion guards over the boot cuffs.
+      path("#0004",0,0,knee-20,135,knee-3,256,knee-24,256,knee+22,135,knee+6,0,knee+24);
+      path(legs === "tour" ? trim : "#ffffff42",3,0,knee-20,135,knee-3,256,knee-24);
+      if (panel === "shin") {
+        path(ink,0,0,146,68,204,256,228,256,256,0,256);
+        path(trim,6,0,156,68,214,256,238);
+      } else if (legs !== "cargo") {
+        path(ink,8,172,62,210,119); path(tape,2,170,62,208,119);
+        block(trim,168,61,12,15);
+      }
+      if (legs === "race" || legs === "tour") {
+        const x = legs === "race" ? 189 : 214;
+        block(trim,x,0,256-x,256); block(ink,x-8,0,8,256); block(tape,x+10,0,6,256);
+      }
+      return;
+    }
+    block(HEX[kit.jacket],0,0,256,256);
+    if (panel === "forearm") {
+      path("#0005",0,0,0,256,0,256,132,175,88,0,60);
+      block(ink,0,207,256,34); block(trim,139,212,117,23);
+      return;
+    }
+    const chest = panel === "chest";
+    if (cut === "ridge") {
+      // Offset ridge lines wrap from the back yoke onto the upper sleeves.
+      for (const [i,colour] of [trim,tape,ink].entries()) {
+        const y = (chest ? 92 : 56)+i*26;
+        path(colour,0,0,y,46,y-25,76,y-8,134,y-42,196,y-10,225,y-28,256,y,256,y+34,0,y+34);
+      }
+    } else if (cut === "coach") {
+      for (const y of [93,113]) block(trim,0,y,256,10);
+    } else if (cut === "patrol") {
+      path(trim,0,0,0,256,0,256,78,0,186);
+      path(ink,11,0,186,256,78); path(tape,3,0,186,256,78);
+    } else {
+      const y = chest ? 95 : 64;
+      path(trim,0,0,0,256,0,256,y-15,128,y+14,0,y-15);
+      path(ink,6,0,y-15,128,y+14,256,y-15);
+      path(tape,2,0,y-9,128,y+20,256,y-9);
+    }
+    if (chest) {
+      for (const x of [0,256]) path("#0004",0,x,94,64+x/2,256,x,256);
+    } else {
+      block(ink,188,126,68,39); block(trim,194,132,62,6);
+      block(tape,198,141,9,14);
+    }
+  });
+}
+
+// One opaque detail draw per joint, irrespective of the number of buckles, vents
+// and seams. Keep mapped surfaces and independently toggled parts separate.
+function batchDetails(pieces, eyewear, finish) {
+  const groups = new Map();
+  for (const mesh of pieces) {
+    const bone = mesh.parent;
+    if (mesh.name || mesh.material.map || eyewear.includes(mesh) || bone.name.startsWith("hand_")) continue;
+    if (!groups.has(bone)) groups.set(bone,[]);
+    groups.get(bone).push(mesh);
+  }
+  const merged = new Set();
+  for (const [bone,group] of groups) {
+    if (group.length < 2) continue;
+    const geo = mergeGeometries(group.map(mesh => {
+      mesh.updateMatrix();
+      const g = mesh.geometry.applyMatrix4(mesh.matrix);
+      const colours = new Float32Array(g.attributes.position.count*3);
+      for (let i=0;i<colours.length;i+=3) mesh.material.color.toArray(colours,i);
+      g.setAttribute("color",new THREE.BufferAttribute(colours,3));
+      return g;
+    }));
+    for (const mesh of group) {
+      merged.add(mesh); mesh.removeFromParent(); mesh.geometry.dispose();
+    }
+    const batch = new THREE.Mesh(geo,finish);
+    batch.castShadow = batch.receiveShadow = true;
+    batch.frustumCulled = false;
+    bone.add(batch); pieces.push(batch);
+  }
+  return pieces.filter(mesh => !merged.has(mesh));
+}
+
 // The two imported characters share their source geometry with the lodge. Only change
 // mesh instances on the riding clone. Board boots need independent solver frames.
-export function riderGear(body, board) {
+export function riderGear(body, board, carried = null) {
   for (const s of ["L","R"]) {
     if (board) {
       const foot = new THREE.Group(); foot.name = "ski_"+s; body.add(foot);
+      // In the board GLB the hand mesh is itself the wrist. Keep the joint
+      // visible even while replacing the stock glove with a custom one.
+      const glove = body.getObjectByName("hand_"+s), wrist = new THREE.Group();
+      wrist.name = glove.name; glove.name = "";
+      glove.parent.add(wrist); wrist.add(glove);
     } else {
       // Preserve the wrist frame when the skier drops the poles.
       const pole = body.getObjectByName("pole_"+s), hand = new THREE.Group();
       hand.name = "hand_"+s;
+      hand.position.copy(pole.position); hand.quaternion.copy(pole.quaternion);
       pole.parent.add(hand); hand.add(pole);
       pole.position.set(0,0,0); pole.quaternion.identity(); pole.scale.setScalar(1);
     }
   }
   const nodes = Object.fromEntries(BONES.map(name => [name, body.getObjectByName(name.replace("pole_","hand_"))]));
+  // Leave the hardware attached to the deck when a boot steps out.
+  if (board) for (const side of ["L","R"]) {
+    const mount = new THREE.Group();
+    mount.name = "binding_"+side;
+    nodes[mount.name] = mount;
+    nodes.board.add(mount);
+  }
+  if (carried) nodes.carried = carried;
   const stock = [];
   body.traverse(o => {
     if (!o.isMesh) return;
     const joint = JOINT.test(o.name) ? o.name : o.parent.name;
-    stock.push({ o, joint, material:o.material, scale:o.scale.clone() });
+    const panel = tailor(o,joint);
+    // A skier's shin is itself the joint. Scaling it would also scale the boot
+    // and ski in the lodge, then be overwritten by the pose solver on snow.
+    const shin = panel === "shin" && o.name === joint ? o.geometry.attributes.position.clone() : null;
+    stock.push({ o, joint, material:o.material, scale:o.scale.clone(), panel, shin });
   });
   let previous, keys, cape, tail;
-  const pieces = [], materials = new Map();
+  let eyewear = [];
+  let pieces = [];
+  const materials = new Map();
   function clear() {
     for (const mesh of pieces) { mesh.removeFromParent(); mesh.geometry.dispose(); }
     for (const m of materials.values()) { m.map?.dispose(); m.dispose(); }
@@ -395,24 +523,49 @@ export function riderGear(body, board) {
       return mesh;
     };
     const box = (b,c,x,y,z,w,h,d) => attach(b,new THREE.BoxGeometry(w,h,d),c,x,y,z);
-    const oval = (b,c,x,y,z,w,h,d) => attach(b,new THREE.SphereGeometry(1,20,12).scale(w,h,d),c,x,y,z);
-    const band = (b,c,y,w,h,d,z=0) => attach(b,new THREE.CylinderGeometry(w,w,h,32).scale(1,1,d/w),c,0,y,z);
+    const oval = (b,c,x,y,z,w,h,d) => attach(b,new THREE.SphereGeometry(1,w<.08 ? 10 : 18,w<.08 ? 6 : 10).scale(w,h,d),c,x,y,z);
+    const band = (b,c,y,w,h,d,z=0) => attach(b,new THREE.CylinderGeometry(w,w,h,20).scale(1,1,d/w),c,0,y,z);
     const jacket = kit.jacketStyle, pants = kit.pantsStyle, helmet = kit.head === "helmet";
     const cut = jacket === "anorak" ? 1.17 : jacket === "coach" ? 1.1 : 1;
-    const leg = pants === "slim" ? .82 : pants === "baggy" ? 1.24 : pants === "cargo" ? 1.11 : 1;
-    const noPoles = board || kit.poles === "none";
+    const leg = pants === "slim" || pants === "race" ? .82 : pants === "baggy" ? 1.24 : pants === "cargo" ? 1.11 : 1;
+    const noPoles = carried || board || kit.poles === "none";
     if (!board) for (const s of ["L","R"]) body.getObjectByName("pole_"+s).visible = !noPoles;
-    for (const { o, joint, material, scale } of stock) {
+    for (const { o, joint, material, scale, panel, shin } of stock) {
       const name = material.name;
       o.visible = true; o.material = material; o.scale.copy(scale);
+      if (panel) {
+        // Preserve the mountain cloth shader, including its snow contact uniforms.
+        if (!materials.has(panel)) {
+          const cloth = material.clone();
+          cloth.color.set(0xffffff);
+          cloth.map = panelPrint(panel,kit);
+          cloth.defines = { ...material.defines };
+          cloth.onBeforeCompile = material.onBeforeCompile;
+          cloth.customProgramCacheKey = material.customProgramCacheKey;
+          materials.set(panel,cloth);
+        }
+        o.material = materials.get(panel);
+      }
       if (joint === "head") {
         o.visible = helmet && ["helmet","cable","rubber"].includes(name);
-        if (name === "helmet") o.material = paint("helmet");
+        if (name === "helmet") o.material = paint("helmet",{roughness:.35,metalness:.08});
+      } else if ((joint === "chest" || joint === "spine") && name !== "jacket") {
+        // Both packs ship with a fixed backpack, its straps, waist belt and hardware.
+        o.visible = false;
       } else if (joint === "board" || joint.startsWith("ski_")) o.visible = false;
       else if (/^(pole|hand)_/.test(joint)) {
         o.visible = !noPoles && name !== "pants";
         if (kit.poles === "short_park") o.scale.z *= .76;
         if (name === "ski") o.material = paint("bindings");
+      } else if (joint.startsWith("shin_") && name === "rubber") {
+        o.visible = false;
+      } else if (shin) {
+        const p = o.geometry.attributes.position;
+        for (let i=0;i<p.count;i++) p.setXYZ(i,shin.getX(i)*leg,shin.getY(i),shin.getZ(i)*leg);
+        p.needsUpdate = true;
+        o.geometry.computeVertexNormals();
+        o.geometry.computeBoundingBox();
+        o.geometry.computeBoundingSphere();
       } else if (/^(thigh|shin)_/.test(joint)) {
         o.scale.x *= leg; o.scale.z *= leg;
       } else if (name === "jacket" && ["spine","chest"].includes(joint)) {
@@ -421,7 +574,13 @@ export function riderGear(body, board) {
     }
     // Warm layers, pockets and seams follow their own joints through the tuck.
     band("spine","trim",-.128,.226*cut,.042,.187*cut);
-    box("chest","trim",0,.102,.175*cut,.014,.36,.011);
+    box("chest","night",0,.104,.155*cut,.022,.35,.019).rotation.x = -.12;
+    box("chest","trim",0,.104,.166*cut,.008,.35,.013).rotation.x = -.12;
+    box("chest","snow",0,.219,.158*cut,.019,.038,.014);
+    for (const s of [-1,1]) {
+      box("chest","night",s*.122,.093,.132*cut,.017,.135,.018).rotation.z = -.19*s;
+      box("chest","trim",s*.131,.15,.14*cut,.017,.033,.014);
+    }
     if (jacket === "anorak") {
       box("spine","jacket",0,.06,.197,.37,.176,.072);
       box("spine","trim",0,.136,.234,.34,.016,.008);
@@ -447,19 +606,33 @@ export function riderGear(body, board) {
     oval("head","night",0,.025,.02,.101,.079,.107);
     oval("head","night",0,.077,.068,.079,.033,.077);
     if (helmet) {
+      // Exhaust slots, side catches and the rear goggle-strap retainer.
+      for (const s of [-1,1]) {
+        for (const x of [.036,.067]) {
+          const slot = oval("head","night",s*x,x<.05 ? .28 : .266,.029,.009,.006,.045);
+          slot.rotation.z = -s*x*6;
+        }
+        oval("head","night",s*.106,.103,.012,.013,.037,.041);
+        oval("head","trim",s*.117,.105,.012,.005,.016,.016);
+      }
+      box("head","night",0,.157,-.132,.036,.075,.021);
+      box("head","trim",0,.164,-.145,.021,.04,.008);
       if (kit.helmetSticker !== "none") {
         const badge = paint("badge",{ map:stickerPrint(kit.helmetSticker),alphaTest:.45 });
         for (const s of [-1,1]) {
-          const patch = attach("head",new THREE.PlaneGeometry(.085,.085,12,12),badge,s*.115,.202,.012);
+          const patch = attach("head",new THREE.PlaneGeometry(.085,.085,12,12),badge,s*.118,.202,.012);
           const p = patch.geometry.attributes.position;
           for (let i=0;i<p.count;i++) p.setZ(i,-4*(p.getX(i)**2+p.getY(i)**2));
           patch.geometry.computeVertexNormals();
           patch.rotation.set(0,s*Math.PI/2,s*.32,"ZXY");
         }
       }
-      if (kit.helmetTopper === "cam") {
+      if (kit.helmetTopper === "visor") {
+        oval("head","night",0,.209,.15,.115,.013,.076).rotation.x = .08;
+        oval("head","trim",0,.215,.15,.113,.011,.075).rotation.x = .08;
+      } else if (kit.helmetTopper === "cam") {
         box("head","night",0,.302,.026,.037,.055,.037);
-        box("head","night",0,.348,.028,.086,.06,.045);
+        box("head","night",0,.348,.028,.086,.06,.045).name = "helmet_camera";
         oval("head","lens",.019,.35,.054,.021,.021,.009);
       } else if (kit.helmetTopper === "mohawk") {
         for (let j=-4;j<=4;j++) attach("head",new THREE.ConeGeometry(.031,.113,6),"torii",0,.324-.003*j*j,.026+j*.03).rotation.x = j*.135;
@@ -477,8 +650,15 @@ export function riderGear(body, board) {
         oval("head","trim",0,.296,.016,.039,.039,.039);
       }
     }
+    const firstFrame = pieces.length;
     const lens = paint("glass",{ color:HEX[kit.lens], roughness:.16, metalness:.28 });
     const eye = kit.eyewear, goggles = eye.startsWith("goggles");
+    if (goggles && helmet) {
+      attach("head",new THREE.CylinderGeometry(.126,.126,.038,24,1,true,1.1,4.08)
+        .scale(1,1,1.1),"night",0,.15,.004);
+      attach("head",new THREE.CylinderGeometry(.127,.127,.01,24,1,true,1.1,4.08)
+        .scale(1,1,1.1),"trim",0,.15,.004);
+    }
     for (const s of [-1,1]) box("head","night",s*.092,.152,.054,.012,goggles ? .036 : .011,.176).rotation.y = -.115*s;
     if (eye === "goggles_cyl" || eye === "sunnies_sport") {
       const wide = eye === "goggles_cyl";
@@ -508,6 +688,7 @@ export function riderGear(body, board) {
         }
       }
     }
+    eyewear = pieces.slice(firstFrame);
     if (kit.scarf !== "none") {
       const knit = kit.scarf === "scarf";
       band("head","scarfColour",.028,.126,.122,.15,.016);
@@ -516,15 +697,34 @@ export function riderGear(body, board) {
         tail = attach("chest",new THREE.PlaneGeometry(1,1,4,16),paint("knit",{color:HEX[kit.scarfColour],side:THREE.DoubleSide}),.178,.27,-.145);
       }
     }
+    if (kit.pack === "camera") {
+      // Padded camera insert, storm flap, compression straps and a tripod.
+      oval("chest","night",0,.06,-.204,.19,.29,.114);
+      box("chest","night",0,.055,-.239,.291,.391,.127);
+      oval("chest","trim",0,.216,-.235,.169,.068,.093);
+      box("chest","jacket",0,.124,-.307,.137,.041,.011);
+      for (const s of [-1,1]) {
+        box("chest","night",s*.13,.12,.15*cut,.043,.31,.035).rotation.x = -.18;
+        box("chest","trim",s*.09,.03,-.305,.021,.335,.015);
+        box("chest","snow",s*.09,.046,-.315,.031,.047,.012);
+        box("chest","night",s*.13,.269,-.049,.047,.047,.38).rotation.x = .19;
+        if (s > 0) for (let n=0;n<3;n++) box("chest","night",.187,.091,-.193-n*.025,.022,.47,.024);
+        box("chest","trim",.186,.068+s*.115,-.222,.043,.03,.094);
+      }
+    }
     if (kit.specialCape === "lop_cape") {
       cape = attach("chest",new THREE.PlaneGeometry(1,1,16,24),paint("cape",{map:capePrint(),side:THREE.DoubleSide}),0,.256,-.18);
       cape.name = "lop_cape";
     }
     const graphic = paint("deckPrint",{map:deckPrint(kit),roughness:.38});
-    if (board) attach("board",deckShape(true,kit),graphic).name = "topsheet";
+    if (carried) {
+      if (kit.ride === "board") attach("carried",deckShape(true,kit),graphic).name = "topsheet";
+      else for (const side of [-1,1])
+        attach("carried",deckShape(false,kit),graphic,side*.078,.08).name = "topsheet";
+    } else if (board) attach("board",deckShape(true,kit),graphic).name = "topsheet";
     for (const s of [-1,1]) {
       const side = s > 0 ? "L" : "R", foot = "ski_"+side, hand = "pole_"+side;
-      if (!board) attach(foot,deckShape(false,kit),graphic).name = "topsheet";
+      if (!board && !carried) attach(foot,deckShape(false,kit),graphic).name = "topsheet";
       if (jacket === "puffer") for (let i=0;i<5;i++)
         oval((i<3 ? "arm_" : "forearm_")+side,"jacket",0,-.042-.093*(i%3),0,.106,.086,.106);
       band("forearm_"+side,"trim",-.198,.082,.046,.082);
@@ -541,121 +741,187 @@ export function riderGear(body, board) {
           oval(hand,"gloves",0,-.118,trigger ? (i ? .042 : -.017) : i*.025-.037,.042,.044,trigger && !i ? .041 : .015);
       }
       // These pieces share the solved ankle, including under a mirrored goofy stance.
-      box(foot,"bindings",0,-.094,.064,.144,.035,.34);
-      box(foot,"night",0,-.069,.064,.13,.024,.31);
-      oval(foot,"boots",0,-.019,.073,.071,.077,.155);
-      band(foot,"boots",.05,.074,.154,.085);
-      if (board) {
-        box(foot,"bindings",0,.028,-.093,.14,.22,.036).rotation.x = .13;
-        for (const z of [.067,.168]) oval(foot,"bindings",0,.024,z,.077,.047,.034);
+      const soft = kit.ride === "board";
+      box(foot,"night",0,-.071,.066,.13,.029,.31);
+      oval(foot,"boots",0,-.018,.073,.071,.07,.155);
+      band(foot,"boots",.065,.074,.19,.085);
+      band(foot,"night",.119,.077,.032,.088);
+      oval(foot,"trim",s*.074,.006,.008,.009,.021,.021);
+      if (soft) {
+        for (const sign of [-1,1]) for (let j=0;j<3;j++)
+          box(foot,"trim",0,.041+j*.026,.092-j*.007,.092,.009,.013).rotation.z = sign*.28;
+      } else if (kit.bootStyle === "touring") {
+        box(foot,"trim",0,.048,.109,.016,.143,.014).rotation.x = -.56;
+        oval(foot,"night",0,.063,.106,.035,.035,.012);
+        oval(foot,"trim",0,.063,.116,.023,.023,.008);
       } else {
-        for (const z of [-.123,.241]) box(foot,"bindings",0,-.06,z,.104,.075,.078);
         const count = kit.bootStyle === "alpine" ? 4 : 2;
         for (let i=0;i<count;i++) {
           const u = i/(count-1);
-          box(foot,"bindings",0,.024+.075*u,.157-.075*u,.129,.016,.031).rotation.x = .42;
-          box(foot,"snow",s*.051,.03+.075*u,.17-.075*u,.032,.018,.022);
+          box(foot,"bindings",0,.028+.075*u,.152-.075*u,.129,.016,.031).rotation.x = .42;
+          box(foot,"snow",s*.051,.033+.075*u,.165-.075*u,.032,.018,.022);
         }
       }
+      if (carried) continue;
+      const mount = board ? "binding_"+side : foot;
+      if (board) {
+        const node = nodes[mount];
+        boardBinding(node.matrix, side, kit).decompose(node.position,node.quaternion,node.scale);
+      }
+      box(mount,"bindings",0,-.095,.064,.144,.032,.34);
+      if (board) {
+        box(mount,"bindings",0,.028,-.093,.14,.22,.036).rotation.x = .13;
+        oval(mount,"bindings",0,.137,-.083,.074,.046,.022);
+        box(mount,"night",0,.089,-.108,.08,.066,.016).rotation.x = .13;
+        for (const z of [.067,.168]) {
+          oval(mount,"bindings",0,.024,z,.077,.047,.034);
+          box(mount,"snow",s*.073,.026,z,.023,.032,.042);
+        }
+      } else {
+        for (const z of [-.123,.241]) {
+          box(foot,"bindings",0,-.066,z,.104,.078,.078);
+          box(foot,"night",0,-.024,z,.086,.022,.058);
+          box(foot,"trim",0,-.011,z,.055,.009,.025);
+        }
+        box(foot,"bindings",0,-.028,-.162,.065,.027,.096).rotation.x = .38;
+        for (const edge of [-1,1]) box(foot,"snow",edge*.066,-.075,-.118,.01,.01,.133).rotation.x = .32;
+      }
     }
+    pieces = batchDetails(pieces,eyewear,paint("details",{vertexColors:true,roughness:.55}));
   }
   return {
-    update(kit,k,t,calm) {
+    update(kit,k,t,calm,wearLens = true) {
       fit(kit);
+      for (const mesh of eyewear) mesh.visible = wearLens;
       if (cape) flutter(cape,k,t,false,calm);
       if (tail) flutter(tail,k,t,true,calm);
     }
   };
 }
 
+// Both the rack and the mountain apply absolute solver frames to local GLB joints.
+export function rigJoints(body) {
+  const joints = [], local = new THREE.Matrix4();
+  BONES.forEach((bone, i) => {
+    const node = body.getObjectByName(bone.replace("pole_", "hand_"));
+    if (node) joints.push({ node, i, parent: BONES.indexOf(node.parent.name) });
+  });
+  return (W, hideGear = false) => {
+    for (const { node, i, parent } of joints) {
+      if (parent < 0) local.copy(W[i]);
+      else local.copy(W[parent]).invert().multiply(W[i]);
+      local.decompose(node.position, node.quaternion, node.scale);
+      if (node.name === "board" || node.name.startsWith("ski_")) node.visible = !hideGear;
+    }
+  };
+}
+
+// A second joint solver and wardrobe, sharing only the original mesh data.
+const partnerKit = { ...RIDER, jacket: "torii", pants: "night", helmet: "night", lens: "larch",
+  trim: "larch", helmetTopper: "cam", helmetSticker: "lop", pack: "camera", scarf: "gaiter",
+  scarfColour: "night", jacketStyle: "anorak", pantsStyle: "cargo", skiType: "powder",
+  skiWidth: "wide", deck: "snow", deckGraphic: "topo" };
+
 export function skier(ctx, { board = false } = {}) {
+  const player = makeRig(ctx, board, false), partner = makeRig(ctx, false, true);
+  return {
+    name: "skier", ready: Promise.all([player.ready, partner.ready]),
+    get stats() { return player.stats; },
+    update(S, E, camera, time, dt) {
+      player.update(S, E, camera, time, dt);
+      partner.update(S, E, camera, time, dt);
+    }
+  };
+}
+
+function makeRig(ctx, board, partner) {
   const group = new THREE.Group();
-  group.name = "skier";
+  group.name = partner ? "Blaize" : "skier";
   group.visible = false;
   group.rotation.order = "YXZ";
   ctx.scene.add(group);
   const figs = { ski: null, board: null };
-  const bodyPose = createBody(), local = new THREE.Matrix4();
+  const bodyPose = createBody();
   let worn = "", asked = false;
   const worn_ = cloth(ctx.lite);   // what the clothes and the kit are made of
   let sunk = 0; const lies = [0, 1, 0];
-  const air = fx(ctx);   // the powder they throw, and the weather around them
+  const air = partner ? null : fx(ctx);   // the powder they throw, and the weather around them
   const fetchFig = (name, loading) => loading.then((gltf) => {
     const body = gltf.scene.clone();
     body.traverse((o) => {
       if (!o.isMesh) return;
       // the trouser cloth is also the gloves, the straps and the grips. Only the legs take the trouser colour, the trim stays dark.
       const joint = JOINT.test(o.name) ? o.name : o.parent.name, trim = o.material.name === "pants" && !/^(pelvis|thigh|shin)/.test(joint);
-      o.material = packMaterial(o.material, trim ? "trim" : "rider", worn_.dress);
+      o.material = packMaterial(o.material, partner ? (trim ? "partner-trim" : "partner") : (trim ? "trim" : "rider"), worn_.dress);
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
     });
     body.scale.setScalar(1.15); body.visible = false;
     group.add(body);
     // The packs have rigid joints. The solver returns absolute frames in rider space.
     const gear = riderGear(body, name === "board");
-    const joints = [];
-    BONES.forEach((bone, i) => {
-      const node = body.getObjectByName(bone.replace("pole_", "hand_"));
-      if (node) joints.push({ node, i, parent: BONES.indexOf(node.parent.name) });
-    });
-    figs[name] = { body, joints, gear };
+    figs[name] = { body, pose: rigJoints(body), gear };
     worn = "";
   });
-  const fetchBoard = () => { if (asked) return null; asked = true; return fetchFig("board", loadFigure("board")).catch((e) => { console.warn("The board did not arrive, so the rider stays on skis.", e); }); };
+  let loadingBoard = null;
+  const fetchBoard = () => {
+    if (figs.board) return Promise.resolve();
+    if (loadingBoard) return loadingBoard;
+    asked = true;
+    loadingBoard = fetchFig("board", loadFigure("board")).catch((e) => {
+      asked = false; loadingBoard = null;
+      console.warn("The board did not arrive, so the rider stays on skis.", e);
+    });
+    return loadingBoard;
+  };
   // the colours the visitor chose, painted onto the rider's own materials
   function wear(kit) {
     const now = kit.jacket + "|" + kit.pants + "|" + kit.helmet + "|" + kit.deck;
     if (now === worn) return;
     worn = now;
-    for (const [id, m] of made) { const hex = id.endsWith("|rider") && HEX[kit[WEARS[m.name]]]; if (hex) m.color.set(hex); }
+    for (const [id, m] of made) { const hex = id.endsWith(partner ? "|partner" : "|rider") && HEX[kit[WEARS[m.name]]]; if (hex) m.color.set(hex); }
   }
   const part = {
     name: "skier", stats: null,
     ready: Promise.all([worn_.ready, fetchFig("ski", loadFigure("ski")), board ? fetchBoard() : null]).then(() => { part.stats = { skier: 1 }; }),
     update(S, E, camera, time, dt) {
-      const k = S.skier, kit = S.kit;
-      air.update(S, E, camera, time, dt);
-      if (part.stats) part.stats.spray = air.stats.spray;
-      if (kit && kit.ride === "board" && !asked) fetchBoard();
+      const k = partner ? S.partner : S.skier, kit = partner ? partnerKit : S.kit;
+      if (air) {
+        air.update(S, E, camera, time, dt);
+        if (part.stats) Object.assign(part.stats, air.stats);
+      }
+      if (kit && kit.ride === "board") fetchBoard();
       const fig = (kit && kit.ride === "board" && figs.board) || figs.ski;
       const ground = ctx.snow.U;
-      if (!k || !k.show || !fig) { group.visible = false; ground.uPress.value = 0; return; }
-      group.visible = true;
+      if (!k || !k.show || !fig) { group.visible = false; if (!partner) ground.uPress.value = 0; return; }
+      group.visible = partner || !S.helmet;
       for (const f of [figs.ski, figs.board]) if (f) f.body.visible = f === fig;
       if (kit) wear(kit);
-      const onBoard = fig === figs.board, goofy = onBoard && kit.stance === "goofy";
+      const onBoard = !!(kit && kit.ride === "board" && fig === figs.board), goofy = onBoard && kit.stance === "goofy";
       ctx.groundNormal(k.x, k.z, lies);
       const cross = (lies[2] * Math.sin(k.a) - lies[0] * Math.cos(k.a)) / lies[1];
       const hard = groomed(k.x, k.z);
-      if (kit) fig.gear.update(kit, k, time, S.calm);
-      const walking = !!(k.walk || S.walk?.mountain);
+      if (kit) fig.gear.update(kit, k, time, S.calm, partner || S.lens);
+      const walking = !partner && !!S.walk;
       if (walking) {
         k.walk = true;
         k.carry = S.carry ?? k.carry;
         k.look = S.walk ? Math.atan2(Math.sin((S.walk.yaw || 0) - (S.walk.facing || 0)), Math.cos((S.walk.yaw || 0) - (S.walk.facing || 0))) : (k.look || 0);
         k.motion = S.walk?.motion ?? k.motion ?? 0;
         k.stride = S.walk?.stride ?? k.stride ?? 0;
+      } else {
+        k.walk = false;
+        k.carry = false;
       }
-      const hideFeet = walking && !k.carry;
-      fig.body.traverse(o => {
-        if (!o.isMesh) return;
-        const limb = o.parent?.name || "";
-        if (/^ski_/.test(limb) || limb === "board") o.visible = walking ? !!k.carry : true;
-        if (hideFeet && /^ski_/.test(limb)) o.visible = false;
-      });
       const W = bodyPose.update(k, { board: onBoard && !walking, goofy, kit, dt, time, cross, hard, S });
-      for (const { node, i, parent } of fig.joints) {
-        if (parent < 0) local.copy(W[i]);
-        else local.copy(W[parent]).invert().multiply(W[i]);
-        local.decompose(node.position, node.quaternion, node.scale);
-      }
-      group.rotation.set(k.air ? 0 : Math.atan(-k.slope), k.a, 0);
+      fig.pose(W, walking && !k.carry);
+      group.rotation.set(k.air ? 0 : Math.atan(-k.slope), k.a + (k.pivotAtGate || 0), 0);
       // in deep snow you ride in it, not on it: down to the ankles, less at speed, not at all where it is packed or on steel
       if (S.phase === "creator") sunk = 0;
       else sunk += ((k.air || k.steel ? 0 : 1 - hard) * lerp(0.18, 0.13, smooth(3, 16, k.v)) - sunk) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
       group.position.set(k.x, k.y - sunk, k.z);
       worn_.U.uFeet.value = k.y;
       worn_.U.uLie.value.set(k.x, k.z, -lies[0] / lies[1], -lies[2] / lies[1]); worn_.U.uWay.value.set(Math.sin(k.a), Math.cos(k.a)); worn_.U.uDeep.value = k.air ? 0 : clamp(sunk / 0.13, 0, 1);
+      if (partner && S.phase !== "title") return;
       ground.uRider.value.set(k.x, k.z, Math.sin(k.a), Math.cos(k.a)); ground.uPress.value = k.air ? 0 : 1;
     }
   };
@@ -801,12 +1067,56 @@ function cables() {
   return mesh;
 }
 
+// The eye-space model contains the lowered bar, front seat edge and one arm
+// loop. Fill in the missing parts from the full chair, fixed to the same eye.
+export function seatedView(root) {
+  const view = dress(root.getObjectByName("rider_view"), { shadow: false, own: "seated" });
+  const chair = dress(root.getObjectByName("chair_LOD0").clone(), { shadow: false });
+  chair.position.set(-.3, 2.3, 0);
+  chair.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone(), p = geo.attributes.position, keep = [];
+    // Chair-local metres. Exclude the raised bar behind the head, its snow
+    // and the pieces already present in rider_view.
+    for (let i=0; i<geo.index.count; i+=3) {
+      const a = geo.index.getX(i), b = geo.index.getX(i+1), c = geo.index.getX(i+2);
+      const x = (p.getX(a)+p.getX(b)+p.getX(c))/3;
+      const y = (p.getY(a)+p.getY(b)+p.getY(c))/3;
+      const z = (p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+      if (y > -2.64 && y < -1.75 && z < -.125 && Math.abs(x) < .61) continue;
+      if (o.material.name === "snow" && y < -2.80) continue;
+      if (o.material.name === "rubber" && x > 0) continue;
+      if (o.material.name === "wood_light" && z > .30) continue;
+      if (o.material.name === "steel_galv" && z > .393) continue;
+      keep.push(a,b,c);
+    }
+    geo.setIndex(keep);
+    o.geometry = geo;
+  });
+  view.add(chair);
+  // Join the baked forearms to the shoulders and torso below the moving eye.
+  const cloth = new THREE.MeshStandardMaterial({ roughness:.9 });
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(1,24,16).scale(.255,.307,.17),cloth);
+  torso.position.set(0,-.466,-.014);
+  view.add(torso);
+  for (const side of [-1,1]) {
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.105,.255,6,14),cloth);
+    sleeve.position.set(side*.257,-.39,.061);
+    sleeve.rotation.set(-.19,0,side*.31);
+    view.add(sleeve);
+  }
+  const cuff = view.children.find(o => o.material?.name === "jacket").material;
+  return { view, wear(kit) {
+    cloth.color.set(HEX[kit.jacket]); cuff.color.copy(cloth.color);
+  }};
+}
+
 export function lift(ctx) {
   const { lite } = ctx;
   const group = new THREE.Group(); group.name = "lift"; ctx.scene.add(group);
   const P = {}, e = new THREE.Euler(), q = new THREE.Quaternion(), v = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), m4 = new THREE.Matrix4();
   const UP = new THREE.Vector3(0, 1, 0), n3 = [0, 1, 0];
-  let near = null, far = null, view = null, wheels = [], towers = [];
+  let near = null, far = null, view = null, seat, wheels = [], towers = [];
   const D0 = (lite ? 16 : 34) ** 2;
 
   function build(root) {
@@ -850,7 +1160,8 @@ export function lift(ctx) {
     far = swarm(node("chair_LOD1"), CHAIRS, group, { shadow: false });
 
     // what you see of yourself while you ride
-    view = dress(node("rider_view"), { shadow: false });
+    seat = seatedView(root);
+    view = seat.view;
     view.traverse((o) => { o.frustumCulled = false; });
     view.rotation.set(0, LIFT_YAW, 0); view.visible = false;
     group.add(view);
@@ -869,10 +1180,9 @@ export function lift(ctx) {
 
       // riding, one chair is exactly where you are; otherwise the line just runs
       const riding = S.liftU >= 0, own = riding ? S.liftU * LIFT.length : -1;
-      let inside = false;
       if (riding) {
         const r = LIFT.rope(S.liftU), ex = r.x + LIFT_SIDE.x * EYE_OFF, ey = r.y - 2.3, ez = r.z + LIFT_SIDE.z * EYE_OFF;
-        inside = (c.x - ex) ** 2 + (c.y - ey) ** 2 + (c.z - ez) ** 2 < 2.25;
+        if (S.kit) seat.wear(S.kit);
         view.position.set(ex, ey, ez);
       }
       view.visible = riding;
@@ -880,7 +1190,7 @@ export function lift(ctx) {
       near.n = far.n = 0;
       for (let k = 0; k < CHAIRS; k++) {
         const p = (phase + k * GAP) % LOOP;
-        if (inside && Math.abs(p - own) < 0.05) continue;
+        if (riding && Math.abs(p - own) < 0.05) continue;
         ropeSpot(p, P);
         const d2 = (P.x - c.x) ** 2 + (P.y - 1.6 - c.y) ** 2 + (P.z - c.z) ** 2;
         q.setFromEuler(e.set(Math.sin(time * 0.9 + k * 1.7) * 0.018, P.yaw, Math.sin(time * 1.1 + k * 2.4) * 0.012, "YXZ"));

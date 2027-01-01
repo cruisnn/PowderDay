@@ -1,6 +1,8 @@
 // The slopestyle course, as pure maths. No three.js in here, so a whole run can be ridden and judged in Node.
-// Facing downhill, +x is left. Both lines share a start, quarter-hip and finish.
+// Facing downhill, +x is left. Both lines share a start, banked hip and finish.
 import { clamp, lerp, smooth, heightAt, runMid, runHalf, LIFT, PARK, parkX, parkHalf as halfAt, parkSpan, CORRAL } from "./land.js";
+import { pumpSnow, routeX, offsetAt, STATIONS, PUMP_SECTIONS } from "./lines.js";
+import { PIPE, PIPE_SECTIONS, pipeSnow } from "./pipe.js";
 import { airName } from "./names.js";
 
 export { PARK, parkX, halfAt, parkSpan, CORRAL };
@@ -10,8 +12,9 @@ export const apart = (z) => 1 - smooth(958, 1010, z);
 export const moundX = (z) => runMid(z) - runHalf(z) - MOUND.gap / 2;
 // how far the course moves to the side for each metre down the hill
 export const bend = (z) => (parkX(z + 3) - parkX(z - 3)) / 6;
-// Steel and logs are straight: each lies along the bend where its middle is
-export const lineX = (j, z) => j.x + (j.m || 0) * (z - j.z);
+// Mesh, snow, attraction and takeoff all use the same centre and tangent.
+export const lineX = (j, z) => j.x + (j.m || 0) * (z - j.z) + (j.bow ? j.bow(z) : 0);
+export const railHeading = (j, z) => Math.atan(j.bow ? lineX(j, z + .5) - lineX(j, z - .5) : j.m || 0);
 const STEP = 0.25, RAD = Math.PI / 180, tan = (d) => Math.tan(d * RAD), q = (v) => Math.round(v / STEP) * STEP;
 const hill = (z, mid = parkX) => (heightAt(mid(z - 2), z - 2) - heightAt(mid(z + 2), z + 2)) / 4;        // how steeply the hill itself falls here, along the course
 
@@ -71,30 +74,48 @@ export const SECTIONS = [
   ["drop", "Split deck", 121, "drop"],
   ["plaza", "Street stairs", 184, "rails"],
   ["transfer", "Rainbow and down rail", 266, "rails"],
-  ["jump-1", "First air and down-flat-down", 349, "jump"],
-  ["spine", "Giant Quarter-Hip", 484, "jump"],
-  ["wall", "Twin steel", 574, "rails"],
+  ["jump-1", "First air", 349, "jump"],
+  ["spine", "Banked hip", 484, "jump"],
+  ["wall", "Twin steel", 581, "rails"],
   ["frame", "A-frame plaza", 666, "rails"],
-  ["jump-2", "Big air and battleship", 766, "jump"],
-  ["gap", "Straight rails", 884, "rails"],
-  ["jump-3", "Final air and transfer", 982, "jump"]
+  ["jump-2", "Middle air", 766, "jump"],
+  ["gap", "Straight rails", 892, "rails"],
+  ["jump-3", "Final air", 958, "jump"]
 ].map(([id, name, gate, kind]) => ({ id, name, gate, kind }));
 export const JIBS = [];
 
 // Steel clearance is measured from the finished snow. Each raised section
 // carries its own packed base, so the posts stay short even through a kink.
-function rail(section, id, name, z, offset, len, { stairs = 0, hubba = false, deck, profile } = {}) {
+function rail(section, id, name, z, offset, len, { stairs = 0, hubba = false, box = false, deck, profile } = {}) {
   const m = bend(z + len / 2), x = parkX(z) + offset;
-  const R = stairs || hubba ? 0 : 10;
-  const j = { section, id, name, x, z, m, len, R, gap: 0, track: offset > 0 ? "A" : "B",
-    size: "L", kind: hubba ? "hubba" : "rail", hw: hubba ? 0.42 : 0.085,
-    cw: hubba ? 1.05 : 0.82, stairs, wide: 1.65, reach: 3.6,
-    z0: z - R, z1: z + len + (R ? 6 : 0) };
+  const plaza = stairs || hubba, R = plaza ? 12 : 11;
+  const wide = plaza ? 4.55 : box ? 2.75 : 1.95;
+  const j = { section, id, name, x, z, m, len, R, gap: 0, track: Math.abs(offset - offsetAt("A", z)) < Math.abs(offset - offsetAt("B", z)) ? "A" : "B",
+    size: "L", kind: hubba ? "hubba" : box ? "box" : "rail", hw: hubba ? 0.42 : box ? 0.65 : 0.085,
+    cw: hubba || box ? 0.82 : 0.64, stairs, wide, reach: wide + 3.5,
+    z0: z - R, z1: z + len + 8 };
   j.mid = (z) => lineX(j, z);
-  j.ramp = R ? (s) => 0.34 * smooth(-R, 0, s) * (1 - smooth(0, 5, s)) + (deck ? deck(s) : 0) : () => 0;
-  j.top = (s) => j.ramp(s) + (profile ? profile(s) : hubba ? 0.59 : 0.8);
+  // The packed plinth, the steel and its approach share a datum. Bury
+  // the first few centimetres of coping in a roll-on, then expose it.
+  const base = deck || ((s) => (plaza ? 1.25 : 0.92) * smooth(-R, 1, s) * (1 - smooth(len - 4, len + 8, s)));
+  const gap = profile || (() => plaza ? 0.76 : box ? 0.65 : 0.79);
+  const deckLift = (s) => base(s) + (deck && !box ? 0 : 0.48 * smooth(0, 5, s) * (1 - smooth(len - 2, len + 6, s)));
+  // Cut a shallow pocket into the approach. The last four metres of
+  // packed snow rise out of it to a marked edge just short of the steel.
+  j.lip = z - 2;
+  const crest = id === "street" ? .2 : .09;
+  const entry = s => -.38 * smooth(-10, -6, s) + (.38 + crest) * smooth(-6, -2, s) - crest * smooth(-2, 0, s);
+  j.ramp = s => deckLift(s) + (gap(0) - .045) * smooth(-11, -.1, s) * (1 - smooth(0, 3.6, s)) + entry(s);
+  j.top = (s) => deckLift(s) + gap(s);
   j.h0 = j.top(0);
-  j.at = (u, z) => j.ramp(z - j.z) * (1 - smooth(j.wide, j.reach, u));
+  j.at = (u, z) => {
+    const s = z - j.z;
+    const top = j.ramp(s);
+    // Bench the outside cheeks. Leave the approach wide, pull in the
+    // shoulders under the deck, then fan out again below the exit.
+    const waist = (plaza ? 0 : box ? .64 : .45) * smooth(-5, 5, s) * (1 - smooth(len - 4, len + 4, s));
+    return top * (1 - smooth(wide - waist, j.reach, u));
+  };
   JIBS.push(j);
   return j;
 }
@@ -103,35 +124,43 @@ function plaza(section, id, z, len, stairs) {
   for (const sign of [-1, 1]) rail(section, id + "-ledge" + sign, "Concrete hubba", z, -9 + 3.72 * sign, len, { hubba: true });
 }
 plaza("plaza", "down", 184, 13, 20);
-rail("plaza", "street", "Street flat bar", 184, 9, 14);
-rail("transfer", "gap-down", "Down-bar", 266, -9, 15);
-rail("transfer", "rainbow", "Rainbow", 266, 9, 11, {
-  deck: (s) => 1.65 * Math.sin(Math.PI * clamp(s / 11, 0, 1)),
-  profile: (s) => 0.72 + 0.5 * Math.sin(Math.PI * s / 11)
+rail("plaza", "street", "Ride-on butter box", 184, 9, 14, {
+  box: true, deck: s => 1.9 * smooth(-11, 2, s) * (1 - smooth(11, 22, s))
 });
-rail("wall", "cannon", "Short up-kink", 574, 9, 14, {
-  deck: (s) => 0.6 * smooth(9, 12, s) * (1 - smooth(15, 20, s)),
-  profile: (s) => 0.74 + 0.24 * smooth(9, 12, s) - 0.26 * smooth(12, 14, s)
+rail("transfer", "gap-down", "Step-down tube", 266, -9, 15, {
+  deck: s => 1.82 * smooth(-11, 1, s) - 0.91 * smooth(8, 12, s) - 0.91 * smooth(12, 23, s) + 0.69 * smooth(0, 5, s) * (1 - smooth(5, 12, s))
 });
-rail("wall", "long", "Long down-bar", 574, -9, 19);
+rail("transfer", "rainbow", "Rainbow", 266, 9, 19, {
+  deck: s => 1.45 * smooth(-11, 0, s) * (1 - smooth(19, 27, s)) + 2.35 * Math.sin(Math.PI * clamp(s / 19, 0, 1)),
+  profile: s => .77 + .54 * Math.sin(Math.PI * s / 19)
+});
+rail("wall", "cannon", "Cannon", 581, 9, 20, {
+  deck: s => 1.2 * smooth(-11, 1, s) + .52 * smooth(0, 3, s) * (1 - smooth(4, 10, s)) + 1.2 * smooth(3, 17, s) - 2.4 * smooth(17, 28, s),
+  profile: s => .81 + .42 * smooth(8, 16, s) - .3 * smooth(16, 20, s)
+});
+rail("wall", "long", "Long down-bar", 581, -9, 25);
 plaza("frame", "stairs", 666, 16, 23);
-rail("frame", "a-frame", "A-frame", 666, 9, 15, {
-  deck: (s) => 1.85 * smooth(-1, 4, s) * (1 - smooth(4, 17, s)),
-  profile: (s) => 0.68 + 0.5 * Math.min(s / 5, (15 - s) / 10)
+rail("frame", "a-frame", "A-frame", 666, 9, 24, {
+  deck: s => 1.4 * smooth(-11, 0, s) * (1 - smooth(21, 32, s)) + 3.8 * smooth(-2, 9, s) * (1 - smooth(10, 25, s)),
+  profile: s => .82 + .49 * Math.min(s / 9, (24 - s) / 15)
 });
-rail("gap", "flat-down", "Straight down-rail", 884, -9, 16);
-rail("gap", "roller-rail", "Long flat bar", 884, 9, 18);
+rail("gap", "flat-down", "Flat-down box", 892, -9, 16, {
+  box: true, deck: s => (1.38 * smooth(-11, 0, s) + hill(884) * clamp(s, 0, 5)) * (1 - smooth(5, 23, s))
+});
+rail("gap", "roller-rail", "Double roller", 892, 9, 18, {
+  deck: s => 1.1 * smooth(-11, 1, s) * (1 - smooth(17, 26, s)) + 0.86 * Math.sin(Math.PI * clamp(s / 9, 0, 2)) ** 2 + 0.5 * smooth(3, 9, s) * (1 - smooth(9, 14, s))
+});
 
 // ---------- the jumps ----------
 // take: degrees above level at the lip. run: metres of in-run that is part of the shape. curve and ramp: the kicker.
 // table: metres from lip to knuckle, falling at `fall` degrees. land: the landing's angle. ease: where the landing lets you back onto the hill.
-// least: the shortest the landing may be. gap: hill left alone above it.
+// least: minimum landing length.
 // dig: how far the in-run is dug down to find the snow the jump is built from. wK, wL: kicker and landing widths.
-// v: the speed the course sets you up for at the lip, in metres a second. It is worked out from the flight itself (see aim).
+// v: the speed the course sets you up for at the lip, in metres a second. It is worked out from the flight itself.
 const SIZES = {
-  M: { take: 19, run: 14, curve: 10, ramp: 4.5, table: 12, fall: 12, knuckle: 2.5, land: 31, least: 18, ease: 9, dig: 1.6, wK: 10, wL: 16, gap: 6 },
-  L: { take: 21, run: 16, curve: 11.5, ramp: 5, table: 16, fall: 10, knuckle: 3, land: 33, least: 21, ease: 10, dig: 2, wK: 11, wL: 18, gap: 6 },
-  XL: { take: 22, run: 18, curve: 13, ramp: 5.5, table: 20, fall: 11, knuckle: 3.5, land: 35, least: 24, ease: 11, dig: 2.4, wK: 12, wL: 20, gap: 12 }
+  M:  { take: 23, run: 15, curve: 12, ramp: 4.5, table: 15, fall: 8, knuckle: 5.5, land: 37, least: 50, ease: 10, dig: 0, wK: 7.2, wL: 20 },
+  L:  { take: 24, run: 17, curve: 13, ramp: 5, table: 13, fall: 7, knuckle: 6, land: 37, least: 48, ease: 11, dig: 0, wK: 7.8, wL: 22 },
+  XL: { take: 25, run: 16, curve: 12, ramp: 4.5, table: 11, fall: 6, knuckle: 6, land: 37, least: 44, ease: 11, dig: 0, wK: 8.4, wL: 24 }
 };
 const GRAV = 9.81, AIR_DRAG = 0.005;      // the same air ski.js flies you through
 // Where a rider who leaves the lip at v metres a second, straight down the course and without a spring, comes back to the snow.
@@ -149,11 +178,11 @@ export function flight(J, v, pop = 0) {
 function jump(size, z0, id, name, spec = SIZES[size]) {
   const mid = parkX;
   const J = { ...spec, size, kind: spec.kind || "jump", track: "AB", id, name };
-  const pre = J.run + J.curve + J.ramp, g0 = hill(z0, mid), gA = g0 + J.dig / (0.8 * J.run);
+  const pre = J.run + J.curve + J.ramp, g0 = hill(z0, mid);
   const sh = build(z0, (free, out) => {
     const a = pre + J.table, b = a + J.knuckle, c = b + free, d = c + J.ease + out + (out ? 6 : 0), g = hill(z0 + d, mid);
-    return [[0, g0], [q(J.run * 0.4), gA], [J.run, gA], [J.run + J.curve, -tan(J.take)], [pre, -tan(J.take)], [pre, tan(J.fall)], [a, tan(J.fall)],
-      [b, tan(J.land)], [c, tan(J.land)], ...(out ? [[c + J.ease, g - 0.13], [c + J.ease + out, g - 0.13]] : []), [d, g]];
+    return [[0, g0], [q(J.run * 0.55), g0], [J.run, g0 * 0.92], [J.run + J.curve * 0.55, -tan(J.take * 0.45)], [J.run + J.curve, -tan(J.take)], [pre, -tan(J.take)], [pre, tan(J.fall)], [a, tan(J.fall)],
+      [a + J.knuckle * 0.5, tan((J.fall + J.land) / 2)], [b, tan(J.land)], [c, tan(J.land)], ...(out ? [[c + J.ease, g - 0.13], [c + J.ease + out, g - 0.13]] : []), [d, g]];
   }, J.least, mid);
   Object.assign(J, sh, { pre, lip: z0 + pre, kick: z0 + J.run, knuckleZ: z0 + pre + J.table, land0: z0 + pre + J.table + J.knuckle });
   J.x = mid(J.lip); J.land1 = J.land0 + sh.free;
@@ -165,69 +194,36 @@ function jump(size, z0, id, name, spec = SIZES[size]) {
   let slow = 6, quick = 30;
   for (let i = 0; i < 30; i++) { const v = (slow + quick) / 2; if (flight(J, v).z < J.sweet) slow = v; else quick = v; }
   J.v = (slow + quick) / 2;
-  const rise = dropBy(sh.knots, J.run) - dropBy(sh.knots, pre);            // metres the kicker lifts you: speed you have to bring with you
-  J.vin = Math.sqrt(J.v * J.v + 2 * GRAV * rise + 2 * (0.33 + AIR_DRAG * J.v * J.v) * (J.curve + J.ramp));
-  J.halfAt = (z) => z <= J.lip ? J.wK / 2 : lerp(J.wK / 2, J.wL / 2, clamp((z - J.lip) / J.table, 0, 1));
-  // Account for the speed gained on the last part of the in-run.
-  J.approach = J.vin - (J.kind === "spine" ? 1.6 : 0.7);
+  // Work back from the desired touchdown through rise and drag on the transition.
+  const rise = dropBy(sh.knots, J.run) - dropBy(sh.knots, pre);
+  J.vin = Math.sqrt(J.v ** 2 + 2 * GRAV * rise + 2 * (.33 + AIR_DRAG * J.v ** 2) * (J.curve + J.ramp));
   return J;
 }
 export const JUMPS = [
-  jump("M", 320, "jump-1", "First air"),
-  jump("L", 733, "jump-2", "Big air"),
-  jump("XL", 945, "jump-3", "Final air")
+  jump("M", 318, "jump-1", "First air"),
+  jump("L", 724, "jump-2", "Middle air"),
+  jump("XL", 924, "jump-3", "Final air")
 ];
-export const SPINE = jump("L", 459, "spine", "Giant Quarter-Hip", {
-  ...SIZES.M, kind: "spine", take: 28, curve: 8, ramp: 3, dig: 1.7, fall: 15, land: 32, wK: 26, wL: 36
+export const SPINE = jump("L", 455, "spine", "Banked hip", {
+  ...SIZES.M, kind: "spine", take: 23, table: 14, knuckle: 5.5, ramp: 4, curve: 11, wK: 8.5, wL: 22, land: 36, least: 28
 });
 
-// The main table and its side takeoff share one continuous surface. Move
-// the outside of the lip uphill, then fan the landing out towards +x.
-// Both paint and flags use this same curved edge.
+// Two lines share a broad snow landing. Only the hip has a swept edge.
+// Round the cheeks into the piste so a late change of line rides out
+// onto open snow. No rail, pedestal or hidden launch beside a jump.
 const AIRS = [...JUMPS, SPINE];
-export const WAVES = [];
 for (const J of AIRS) {
   const hip = J === SPINE, half = J.wK / 2;
-  J.left = hip ? half : half + 9;
-  J.right = half;
-  J.shift = hip
-    ? (d) => -0.24 * clamp(d, -half, half) - 0.008 * clamp(d, -half, half) ** 2
-    : (d) => -3.7 * smooth(half - 1, J.left + 1, d);
-  J.lipAt = (d) => J.lip + J.shift(d);
-  J.width = (side, z) => lerp(side > 0 ? J.left : J.right, side > 0 ? (hip ? 22 : 19) : J.wL / 2,
-    smooth(J.lip - 3, J.land0, z));
-  J.reach = 31;
+  J.left = J.right = half;
+  J.shift = hip ? d => -0.2 * clamp(d, -half, half) : () => 0;
+  J.lipAt = d => J.lip + J.shift(d);
+  J.width = (side, z) => lerp(half, J.wL / 2 + (hip && side > 0 ? 1 : 0), smooth(J.lip, J.land0, z));
+  J.reach = 23;
   J.atSnow = (d, z) => {
     const shift = J.shift(d) * smooth(J.z0, J.kick, z) * (1 - smooth(J.land0, J.land1, z));
-    const h = offAt(J, z - shift), w = J.width(d, z);
-    // Blend directly into the steel lane instead of stacking two snow
-    // piles. Its outer cheek rolls away to leave a bypass.
-    if (!hip && d < -w) {
-      const j = J.rail, u = J.mid(z) + d - j.mid(z);
-      const shelf = j.at(Math.max(0, -u), z);
-      return lerp(h, shelf, smooth(w, J.mid(z) - j.mid(z) - 1, -d));
-    }
-    // Keep the outside toe fixed as the landing widens. A moving toe can
-    // turn an otherwise clear bypass into a second takeoff at speed.
-    const toe = d > 0 ? 26 : w + Math.min(7, sides(h, 1) + 1);
-    return h * (1 - smooth(w, toe, Math.abs(d)));
+    const h = offAt(J, z - shift);
+    return h * (1 - smooth(J.width(d, z), J.reach, Math.abs(d)));
   };
-  if (hip) continue;
-  const i = JUMPS.indexOf(J), len = J.table + 8;
-  // Recover the fall of the hill under the level part of the steel.
-  // The battleship has an extra rising bow before it levels off.
-  const grade = hill(J.lip + 3);
-  const kink = (s) => (grade * clamp(s - 5, 0, 3) + (i === 1 ? 0.55 * smooth(3, 5, s) : 0))
-    * (1 - smooth(8, len - 2, s));
-  const j = rail(J.id, ["dfd", "battleship", "transfer"][i], ["Down-flat-down", "Battleship", "Deck transfer"][i],
-    J.lip - 3.5, -half - 7, len, {
-      deck: (s) => 1.45 * smooth(-10, 2, s) * (1 - smooth(len - 5, len + 6, s)) + 0.72 * kink(s),
-      profile: (s) => 0.73 + 0.28 * kink(s)
-    });
-  J.rail = j;
-  j.integrated = true;
-  WAVES.push({ kind: "hip", id: J.id, track: "A", mid: (z) => J.mid(z) + half + 4.5, z0: J.z0,
-    z1: J.z1, z: J.lipAt(half + 4.5), wide: 4.5, lip: J.lipAt(half + 4.5), land0: J.land0, land1: J.land1 });
 }
 JIBS.sort((a, b) => a.z - b.z);
 
@@ -236,7 +232,7 @@ const beside = (z, d) => ({ x: parkX(z) + d, z });
 export const STAGE = {
   gate: { ...beside(PARK.top + 14, 0), half: 12.5, high: 6.6 },                                       // the gantry you drop in under, a little way down the in-run so it frames the course
   arch: { ...beside(PARK.finish, 0), half: CORRAL + 1, high: 7.2 },                                  // the finish
-  tower: { ...beside(Math.round(JUMPS[2].land0 + 2), -PARK.half - 9), r: 4.5 },                      // the judges, on the outer bank beside the last landing
+  tower: { ...beside(Math.round(JUMPS[2].land0 + 2), -PARK.half - 32), r: 4.5 },                      // the judges, on the outer bank beside the last landing
   screen: { ...beside(PARK.finish + 14, -CORRAL - 8), r: 5 },                                           // the scoreboard, beside the corral
   sign: { ...beside(PARK.top + 13.4, 15.5), r: 0.9 }                                                  // what a park asks of you, beside the start gate
 };
@@ -274,12 +270,12 @@ function berm(d, z, w) {
   return (1.08 + 0.1 * Math.sin(z / 17 + (d > 0 ? 2 : 0))) * smooth(-5, 1, o) * (1 - smooth(1, 7, o)) * span(z) * (d > 0 ? apart(z) : 1);
 }
 for (const section of SECTIONS) {
-  const features = [...AIRS, ...WAVES, ...JIBS, DROP].filter((f) => (f.section || f.id) === section.id);
+  const features = [...AIRS, ...JIBS, DROP].filter((f) => (f.section || f.id) === section.id);
   section.features = features;
   section.z0 = Math.min(...features.map((f) => f.z0));
-  section.z1 = Math.max(...features.map((f) => f.section ? f.z + f.len : f.z1));
+  section.z1 = Math.max(...features.map((f) => f.z1));
 }
-const SHAPES = [DROP, ...JIBS.filter((j) => !j.integrated), ...AIRS];
+const SHAPES = [DROP, ...JIBS.filter((j) => j.kind !== "hubba"), ...AIRS];
 const rows = new Map();
 for (const s of SHAPES) for (let b = Math.floor(s.z0 / 16); b <= Math.floor(s.z1 / 16); b++) {
   if (!rows.has(b)) rows.set(b, []);
@@ -290,8 +286,19 @@ export function lift(x, z) {
   if (z < PARK.top - 26 || z > PARK.finish + 14) return 0;
   let h = mound(x, z);
   const d = x - parkX(z);
+  h += pumpSnow(d, z) + pipeSnow(x,z);
   if (Math.abs(d) > PARK.half + 7) return h;
-  h += berm(d, z, halfAt(z));
+  h += berm(d, z, halfAt(z)) * (d < 0 ? 0.18 : 1);
+  // Broad, shallow scoops connect the two approaches. Leave both exits
+  // open so a rider can change colour at each crossing.
+  if (Math.abs(d) < 23) for (let i = 1; i < STATIONS.length; i++) {
+    const a = STATIONS[i - 1][1], b = STATIONS[i][0];
+    if (z <= a || z >= b) continue;
+    const w = Math.min(Math.abs(d - offsetAt("A", z)), Math.abs(d - offsetAt("B", z)));
+    const bank = smooth(10, 20, Math.abs(d)) * (1 - smooth(20, 23, Math.abs(d)));
+    h += Math.sin(Math.PI * (z - a) / (b - a)) ** 2 * (1.45 * bank - 0.175 * (1 - smooth(1, 6, w)) * (1 - smooth(18, 23, Math.abs(d))));
+    break;
+  }
   const shapes = rows.get(Math.floor(z / 16));
   if (shapes) for (const s of shapes) {
     if (z < s.z0 || z > s.z1) continue;
@@ -299,6 +306,17 @@ export function lift(x, z) {
     if (u < s.reach) h += s.atSnow ? s.atSnow(dx, z) : s.at(u, z);
   }
   return h;
+}
+// Sight a jib from its last ten metres of snow, including either ledge
+// on a stair set. The player must actually be heading for the mouth.
+export function railEntry(x, z, heading) {
+  for (const j of JIBS) {
+    const ahead = j.z - z;
+    if (ahead > 10) break;
+    if (ahead <= 0 || Math.abs(x - j.mid(z)) > j.cw + .18 || Math.abs(heading - railHeading(j,z)) > .16) continue;
+    if (Math.abs(x + ahead * Math.tan(heading) - j.x) < j.cw + .06) return j;
+  }
+  return null;
 }
 // the ledge or rail lying past (x, z), near enough to be drawn onto it
 export function steelAt(x, z) {
@@ -316,6 +334,13 @@ export function jumpAt(x, z) {
   }
   return null;
 }
+export function knuckleAt(x, z) {
+  for (const J of AIRS) {
+    const d = x - J.mid(z);
+    if (Math.abs(d) <= J.width(d, z) && z >= J.knuckleZ - 1.4 && z <= J.land0 + 1.6) return J;
+  }
+  return null;
+}
 // where a jump put you down: short of the landing, on it, or past it
 export const landedAt = (J, z) => z < J.land0 - 1 ? "short" : z > J.land1 + J.ease * 0.8 ? "long" : "landing";
 
@@ -324,22 +349,7 @@ export const landedAt = (J, z) => z < J.land0 - 1 ? "short" : z > J.land1 + J.ea
 // Beside the features, and out on the ridge and the bank, it leaves you alone.
 const _zone = { v: 0, help: false };
 export function zoneAt(x, z, out = _zone) {
-  out.v = 0; out.help = false;
-  if (z < PARK.top || z > PARK.end) return out;
-  const d = x - parkX(z);
-  if (Math.abs(d) > PARK.half) return out;
-  for (const J of AIRS) {
-    if (z < J.kick - 74 || z >= J.kick || d < -J.right - 2 || d > J.width(1, J.land0) + 0.5) continue;
-    // The earlier, angled edge shortens the table for a transfer.
-    out.v = J.approach - (J === SPINE ? 0 : (J.size === "XL" ? 0.15 : 0.36) * smooth(J.wK / 2 - 2, J.wK / 2 + 1, d));
-    out.help = z > J.kick - 22;
-    return out;
-  }
-  for (const j of JIBS) {
-    if (z < j.z - 42 || z > j.z || Math.abs(d - (j.x - parkX(j.z))) > 6) continue;
-    out.v = 10.5;
-    return out;
-  }
+  out.v = 0; out.help = false; out.jump = false;
   return out;
 }
 
@@ -351,7 +361,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export function trickName(t, ride = "ski", goofy = false) {
   const board = ride === "board", sw = t.sw ? "switch " : "";
   if (t.kind === "slide") return cap(sw + (board ? (t.side ? "boardslide" : "50-50") : (t.side ? "rail slide" : "50-50")));
-  if (t.flip || t.hold && t.hold !== "none") return airName({ ...t, grab: t.grab ? t.hold || "none" : "" }, ride, goofy);
+  if (t.alt || t.flip || t.hold && t.hold !== "none") return airName({ ...t, grab: t.grab ? t.hold || "none" : "" }, ride, goofy);
   const grab = t.grab ? (board ? "Indy" : "Safety") : "";
   if (!t.half) return cap(sw + (grab ? grab + " grab" : "straight air"));
   const left = t.half > 0, way = board ? (left !== goofy ? "frontside" : "backside") : (left ? "left" : "right");
@@ -363,7 +373,8 @@ export function points(t) {
   if (t.fell) return 1;
   if (t.kind === "slide") return Math.min(20, (SLIDE[t.size] + (t.side ? 4 : 0) + (t.sw ? 2 : 0)) * clamp(t.part / 0.8, 0, 1));
   if (!t.section) return 0;
-  const p = AIR[t.size] + 2.5 * Math.abs(t.half) + 6 * Math.abs(t.flip || 0) + (t.grab ? 3 : 0) + (t.sw ? 2 : 0);
+  const turns = t.out && t.turned >= 180 ? t.turned/180 : Math.abs(t.half);
+  const p = AIR[t.size] + 2.5 * turns + 6 * Math.abs(t.flip || 0) + (t.grab ? 3 : 0) + (t.sw ? 2 : 0);
   return Math.min(20, p * (t.at === "short" ? 0.5 : 1) * (t.clean ? 1 : 0.6));
 }
 // A run's score out of 100: the best five distinct sections, and less for doing the same thing twice.
@@ -378,7 +389,14 @@ export function judge(tricks) {
   }
   // Keep the finish card in course order and show only the five scores
   // that add up to its headline total. The split deck is an approach.
-  const card = SECTIONS.filter((s) => s.kind !== "drop").map((s) => {
+  const course = SECTIONS.filter(s => s.kind !== "drop");
+  if (PIPE_SECTIONS.some(s => best.has(s.id))) course.push(...PIPE_SECTIONS);
+  if (PUMP_SECTIONS.some(s => best.has(s.id))) {
+    if (!course.some(s => best.has(s.id))) course.length = 0;
+    course.push(...PUMP_SECTIONS);
+  }
+  course.sort((a, b) => a.gate - b.gate);
+  const card = course.map((s) => {
     const hit = best.get(s.id);
     return { id: s.id, name: s.name, pts: Math.round(clamp(hit?.pts || 0, 0, 20) * 10) / 10, trick: hit?.name || "" };
   });
@@ -399,11 +417,13 @@ const follow = (z0, z1, a, b, fine, zs = [], step = 6, at = parkX) => {
 };
 const ridge = (a, b) => follow(a, b, -MOUND.foot, MOUND.foot, 0.75, [], 6, moundX);
 export const PATCHES = [
+  ...follow(228, 567, -19, 19, .6, [PIPE.start,PIPE.end], 12, () => PIPE.x),
+  ...follow(178, 966, -8, 8, 1.15, [], 6, (z) => routeX("P", z)),
   ...follow(DROP.z0 - 1, DROP.z1 + 1, -DROP.reach, DROP.reach, 0.7, [DROP.z0 + 1.5, DROP.edge, DROP.z0 + 11.5]),
-  ...JIBS.map((j) => { const xs = [j.z0 - 0.5, j.z1 + 1].map((z) => lineX(j, z)); return { x0: Math.min(...xs) - j.reach, x1: Math.max(...xs) + j.reach, z0: j.z0 - 0.5, z1: j.z1 + 1, fine: 0.5, zs: [j.z, j.z1 - 1.4] }; }),
+  ...JIBS.filter(j => j.kind !== "hubba").map((j) => { const xs = [j.z0 - 0.5, j.z1 + 1].map((z) => lineX(j, z)); return { x0: Math.min(...xs) - j.reach, x1: Math.max(...xs) + j.reach, z0: j.z0 - 0.5, z1: j.z1 + 1, fine: 0.75, zs: [j.z - 6, j.lip, j.z, j.z1 - 1.4] }; }),
   ...AIRS.flatMap((J) => {
     const marks = [J.kick, J.lip, J.knuckleZ, J.land0, J.land1];
-    return follow(J.z0 - 1, J.z1 + 1, -J.wL / 2 - 8, J.reach, 0.75, marks, 6, J.mid);
+    return follow(J.z0 - 1, J.z1 + 1, -J.reach, J.reach, 0.85, marks, 6, J.mid);
   }),
   // the ridge, where there is one
   ...ridge(958, PARK.finish + 14)

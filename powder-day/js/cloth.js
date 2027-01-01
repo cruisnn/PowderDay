@@ -54,11 +54,26 @@ const SHAPE = /* glsl */`
 	}
 `;
 
+// Fabric can be shared between riders. Pose and snow contact uniforms cannot.
+const fabric = new Map();
+function texture(lite) {
+  if (!fabric.has(lite)) {
+    const url = new URL("../assets/scans/cloth.webp", import.meta.url);
+    fabric.set(lite, new THREE.TextureLoader().loadAsync(url.href).then(t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = lite ? 2 : 8;
+      return t;
+    }));
+  }
+  return fabric.get(lite);
+}
+
 export function cloth(lite) {
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); flat.needsUpdate = true;
   const U = { uCloth: { value: flat }, uFeet: { value: 0 }, uLie: { value: new THREE.Vector4() }, uWay: { value: new THREE.Vector2(0, 1) }, uDeep: { value: 0 } };
-  const ready = new THREE.TextureLoader().loadAsync(new URL("../assets/scans/cloth.webp", import.meta.url).href).then((t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 2 : 8; U.uCloth.value = t;
+  const ready = texture(lite).then(t => {
+    U.uCloth.value = t;
+    flat.dispose();
   }, () => console.warn("the cloth did not load, so the rider wears it plain"));
   function dress(m) {
     const soft = SOFT.has(m.name), glass = m.name === "glass_dark";

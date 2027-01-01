@@ -2,7 +2,7 @@ import { DEFAULT_TUNING } from "./tuning.js";
 
 const stems = {
   ambience: "stemAmbience", carve: "stemCarve", wind: "stemWind",
-  impacts: "stemImpacts", music: "stemMusic"
+  impacts: "stemImpacts"
 };
 const spaces = ["indoor", "patio", "mountain"];
 const clamp = (n, max = 1) => Math.max(0, Math.min(max, n));
@@ -27,7 +27,6 @@ function ride(s = {}) {
     nollie: !!pick("nollie", false),
     ice: clamp(number(pick("ice", 0))),
     powder,
-    hot: !!pick("hot", false),
     hit: number(pick("hit", 0)),
     high: number(pick("high", 0)),
     v: number(pick("v", number(s.speed) / 3.6)),
@@ -38,7 +37,7 @@ function ride(s = {}) {
 }
 
 // Game state speed is km/h. ski.js supplies v in m/s, lean, deep and slide.
-// Voice levels precede the five independent stem faders in mix.stems.
+// Voice levels precede the four independent stem faders in mix.stems.
 export function computeMix(snapshot = {}, tuning = {}) {
   const s = snapshot, space = scene(s), r = ride(s);
   const lift = s.phase === "lift" || s.lift;
@@ -47,37 +46,42 @@ export function computeMix(snapshot = {}, tuning = {}) {
   const powder = r.powder, ice = r.ice;
   const air = r.air;
   const hush = air ? clamp((r.high - 3.5) / 4) : 0;
-  const whistle = air ? .105 + hush * .07 : lift && !s.paused ? .058 : 0;
+  // The park jumps clear about three metres. Let the rush recede at the
+  // apex and swell again as the snow comes up, even at constant speed.
+  const clearance = air ? clamp(r.high / 3) : 0;
+  const rush = air ? speed * (1 - clearance) : 0;
+  const whistle = air ? .014 + .023 * speed + .042 * rush : lift && !s.paused ? .015 : 0;
+  const onSnow = !air && !lift && !s.slide && !r.steel && !s.paused;
+  // ski.js already decays hit as the knees absorb the landing.
+  const pressure = onSnow ? clamp(r.hit) : 0;
   const levels = {};
   for (const stem in stems) {
     const key = stems[stem], spec = DEFAULT_TUNING[key];
     levels[stem] = clamp(number(tuning[key], spec.default), spec.max);
   }
-  const cordHz = (3000 + bite * 1400) * (1 - powder) + (740 + bite * 810) * powder;
-  const iceHz = 4180 + bite * 1500;
+  const cordHz = (1050 + bite * 580) * (1 - powder) + (365 + bite * 330) * powder;
+  const iceHz = 2200 + bite * 800;
   const carveHz = ice > 0.2 ? cordHz * (1 - ice) + iceHz * ice : cordHz;
-  const carveQ = ice > 0.2 ? (2.65 - powder * 1.95) * (1 - ice) + (3.55 + bite * 0.4) * ice : 2.65 - powder * 1.95;
-  const grind = r.steel && !s.paused ? (.08 + .22 * speed) * (r.slideKind ? 1.15 : 1) : 0;
-  const butter = !air && !r.steel && Math.abs(r.butter) > 0.25 && !s.paused ? .06 + .08 * Math.abs(r.butter) : 0;
-  const flow = (r.hot ? 1 : 0) + hush * .7;
+  const snowQ = 1.9 - powder * .78;
+  const carveQ = ice > 0.2 ? snowQ * (1 - ice) + (3.1 + bite * .4) * ice : snowQ;
+  const grind = r.steel && !air && !s.paused ? (.039 + .092 * speed) * (r.slideKind ? 1.15 : 1) : 0;
+  const butter = onSnow && Math.abs(r.butter) > 0.25 ? .024 + .035 * Math.abs(r.butter) : 0;
   return {
     space, stems: levels,
+    breath: s.paused ? 0 : clamp(number(s.breath)),
+    inhale: s.paused ? 0 : clamp(number(s.inhale)),
     ambience: {
       indoor: space === "indoor" ? 1 : 0,
       patio: space === "patio" ? 1 : 0,
-      mountain: space === "mountain" ? 1 : 0
+      mountain: space === "mountain" && !s.paused ? 1 : 0
     },
-    carve: air || lift || s.rail || s.slide || r.steel ? 0 : speed * (.065 + .43 * bite) * (1 - ice * .18),
-    carveHz, carveQ, grind, grindHz: 3600 + speed * 900, butter,
-    wind: .34 * speed ** 2 * (1 - hush * .5),
-    windHz: 330 + 1060 * speed ** 2,
-    whistle, whistleHz: 1540 + speed * 670,
-    hush, cable: lift && !s.paused ? .07 : 0, cableHz: 92 + speed * 18,
-    muffleHz: 18000 * (420 / 18000) ** clamp(number(s.muffle)),
-    music: {
-      warm: (space === "indoor" ? 1 : .25) + flow * .12,
-      airy: (space === "indoor" ? .1 : 1) + flow * .08
-    }
+    carve: onSnow ? speed * (.022 + .026 * speed + .185 * bite + .18 * pressure) * (1 - powder * .22) : 0,
+    carveHz, carveQ, grind, grindHz: 2050 + speed * 670, butter,
+    wind: lift ? 0 : .14 * speed ** 2 * (1 - .5 * clearance - .65 * pressure) + .078 * rush,
+    windHz: 190 + 345 * speed ** 2 + 320 * rush,
+    whistle, whistleHz: 730 + speed * 310 + 310 * rush - 145 * clearance,
+    hush, cable: lift && !s.paused ? .04 : 0, cableHz: 92 + speed * 18,
+    muffleHz: 18000 * (420 / 18000) ** clamp(number(s.muffle))
   };
 }
 
@@ -89,8 +93,10 @@ const cues = {
   clip_in: [["snow", 3100, 1700, .45, .07], ["skin", 1280, 800, .09, .09, .046]],
   unclip: [["skin", 880, 1210, .07, .06], ["snow", 2150, 3800, .36, .11, .075]],
   door: [["skin", 174, 83, .14, .42], ["snow", 520, 160, .54, .28, .22], ["skin", 94, 51, .2, .24, .23]],
-  jump: [["snow", 530, 2360, .34, .36, 0, .055]],
-  land: [["skin", 132, 49, .33, .24], ["snow", 2270, 430, .64, .38]],
+  jump: [["snow", 620, 2450, .38, .36, 0, .045]],
+  pop: [["skin", 185, 82, .12, .095], ["snow", 3400, 970, .3, .12]],
+  land: [["skin", 142, 45, .33, .28], ["snow", 2400, 430, .58, .32],
+    ["snow", 680, 195, .4, .52, .015, .028]],
   grind: [["snow", 4710, 2350, .29, .84, 0, .035], ["skin", 920, 772, .05, .52]],
   rail_on: [["skin", 1480, 920, .11, .09], ["snow", 5200, 2800, .22, .07]],
   rail_off: [["skin", 1760, 1180, .09, .07], ["snow", 2400, 900, .16, .08, .02]],
@@ -187,41 +193,27 @@ function buildGraph(ctx) {
     return { band, volume: volume.gain };
   }
   const indoor = gain(faders.ambience), patio = gain(faders.ambience), mountain = gain(faders.ambience);
-  bed(indoor, 115, .65, .22);
   bed(indoor, 1480, .76, .23, fire);
   bed(patio, 2700, .87, .19, fire);
   bed(patio, 665, .62, .066);
-  bed(mountain, 165, 1.1, .14);
-  bed(mountain, 945, .68, .101);
-  const edge = bed(faders.carve, 2700, 2);
-  const grind = bed(faders.carve, 3800, 3.1);
-  const butter = bed(faders.carve, 880, .72);
-  const wind = bed(faders.wind, 330, .59);
-  const whistle = bed(faders.wind, 1940, 4.2);
-  const cable = bed(faders.ambience, 96, 2.4);
-  const gust = bed(faders.wind, 210, .48);
+  // Roll off the tails of the noise bands without dulling landings, clips or bells.
+  const snow = filter("lowpass", 2700, -3);
+  snow.connect(faders.carve);
+  const edge = bed(snow, 1050, 1.9);
+  const grind = bed(snow, 2050, 3.1);
+  const butter = bed(snow, 570, 1.05);
+  // The two phases of a breath share the existing noise buffer and
+  // ambience fader. The lower, softer exhale also drives the lens haze.
+  const exhale = bed(faders.ambience, 540, 1.12);
+  const inhale = bed(faders.ambience, 970, 1.4);
+  const air = filter("lowpass", 920, -3);
+  air.connect(faders.wind);
+  const wind = bed(air, 190, .94);
+  const whistle = bed(air, 730, 3.4);
+  const cable = bed(mountain, 96, 2.4);
+  const gust = bed(air, 420, .85);
 
-  // Original sustained voicings. Slow asynchronous swells keep the pad breathing.
-  const warm = gain(faders.music), airy = gain(faders.music);
-  function pad(to, hz, rate, level) {
-    const tone = ctx.createOscillator(), swell = ctx.createOscillator();
-    tone.frequency.value = hz;
-    swell.frequency.value = rate;
-    const volume = gain(to, level);
-    swell.connect(gain(volume.gain, level * .63));
-    tone.connect(volume);
-    tone.start();
-    swell.start();
-  }
-  pad(warm, 146.83, .043, .022);
-  pad(warm, 220, .066, .014);
-  pad(warm, 369.99, .037, .009);
-  pad(airy, 220.5, .033, .013);
-  pad(airy, 329.63, .058, .011);
-  pad(airy, 587.33, .047, .006);
-  pad(airy, 293.66, .029, .004);
-  pad(airy, 440, .041, .003);
-
+  // Only short, triggered effects use pitched oscillators.
   const targets = new Map();
   function ramp(param, value, time = .045) {
     if (targets.get(param) === value) return;
@@ -237,22 +229,27 @@ function buildGraph(ctx) {
     ramp(mountain.gain, mix.ambience.mountain, .23);
     ramp(timber, mix.space === "indoor" ? .24 : 0, .12);
     ramp(valley, mix.space === "indoor" ? 0 : .14, .12);
-    ramp(edge.volume, mix.carve, mix.carve ? .032 : .008);
+    ramp(edge.volume, mix.carve, mix.carve ? .032 : .016);
     ramp(edge.band.frequency, mix.carveHz);
     ramp(edge.band.Q, mix.carveQ);
     ramp(grind.volume, mix.grind, mix.grind ? .04 : .01);
     ramp(grind.band.frequency, mix.grindHz);
     ramp(butter.volume, mix.butter, mix.butter ? .05 : .012);
-    ramp(wind.volume, mix.wind);
+    ramp(exhale.volume, mix.breath * .105, .082);
+    ramp(exhale.band.frequency, 445 + mix.breath * 215, .09);
+    ramp(inhale.volume, mix.inhale * .05, .095);
+    // Let two different periods meet and drift apart. The summit falls quiet
+    // between breezes, and the chair only catches a whistle during a swell.
+    const t = ctx.currentTime;
+    const breeze = clamp(.18 + .54 * Math.sin(t * .47) + .39 * Math.sin(t * .83 + 1.2));
+    ramp(gust.volume, .024 * mix.ambience.mountain * breeze ** 2, .35);
+    ramp(gust.band.frequency, 340 + 220 * breeze, .32);
+    ramp(wind.volume, mix.wind * (.72 + .28 * breeze), .1);
     ramp(wind.band.frequency, mix.windHz);
-    ramp(whistle.volume, mix.whistle);
+    ramp(whistle.volume, mix.whistle * (mix.cable ? breeze ** 2 : 1));
     ramp(whistle.band.frequency, mix.whistleHz);
     ramp(cable.volume, mix.cable, .08);
     ramp(cable.band.frequency, mix.cableHz, .08);
-    const gustAmt = mix.space === "mountain" ? .035 + .04 * (0.5 + 0.5 * Math.sin(ctx.currentTime * .17)) : 0;
-    ramp(gust.volume, gustAmt, .4);
-    ramp(warm.gain, mix.music.warm, .85);
-    ramp(airy.gain, mix.music.airy, .85);
   }
 
   function play(layers, intensity) {
@@ -288,7 +285,7 @@ export function createAudio({ save } = {}) {
   let manualMute = false, muted = save?.setting("sound") === false;
   const tuning = {};
   let mix = computeMix();
-  let wasSteel = false, wasNollie = false, wasAir = false, wasHigh = 0, lastBank = 0;
+  let wasSteel = false, wasNollie = false, wasAir = false, lastBank = 0;
 
   function refresh() {
     mix = computeMix({ ...snapshot, space, muffle }, tuning);
@@ -346,12 +343,13 @@ export function createAudio({ save } = {}) {
       if (Number.isFinite(state.muffle)) muffle = clamp(state.muffle);
       const r = ride({ ...state, space, muffle });
       refresh();
+      if (state.paused) return;
       if (!muted && ctx?.state === "running" && graph) {
         if (r.steel && !wasSteel) graph.play(cues.rail_on, 1);
         if (!r.steel && wasSteel) graph.play(cues.rail_off, 1);
         if (r.nollie && !wasNollie) graph.play(cues.nollie, 1);
-        if (r.air && !wasAir && r.high > 0.2) graph.play(cues.jump, .7);
-        if (!r.air && wasAir && wasHigh > 3.5) graph.play(cues.land, clamp(.7 + wasHigh * .08, 1.4));
+        if (r.air && !wasAir && !r.nollie && r.high > 0.2) graph.play(cues.jump, .7);
+        if (!r.air && wasAir && !r.steel && r.hit > .25) graph.play(cues.land, clamp(r.hit));
         const combo = state.combo || state.skier?.combo;
         const mult = number(state.mult ?? combo?.mult, 0);
         if (state.bank || (mult >= 2 && lastBank < 2)) {
@@ -365,12 +363,17 @@ export function createAudio({ save } = {}) {
         }
         lastBank = mult;
       }
-      wasSteel = r.steel; wasNollie = r.nollie; wasAir = r.air; wasHigh = r.high;
+      wasSteel = r.steel; wasNollie = r.nollie; wasAir = r.air;
     },
     event(name, opts = {}) {
       if (muted || ctx?.state !== "running" || !Object.hasOwn(cues, name)) return false;
       const intensity = clamp(number(opts.intensity, 1), 1.5);
       if (!intensity) return false;
+      // game.js sends the cue before the frame. Consume the transition so
+      // the snapshot fallback can't play it a second time.
+      if (name === "jump" || name === "nollie") wasAir = true;
+      if (name === "nollie") wasNollie = true;
+      if (name === "land" || name === "wipeout") wasAir = false;
       if (name === "bank") {
         const step = clamp(Math.round(number(opts.mult, 2)), 5);
         graph.play(cues.bank.map((layer) => {
@@ -388,7 +391,7 @@ export function createAudio({ save } = {}) {
       return {
         initialized: !!graph, unlocked: ctx?.state === "running", muted,
         space: mix.space, muffle, stems: { ...mix.stems },
-        mix: { ...mix, stems: { ...mix.stems }, ambience: { ...mix.ambience }, music: { ...mix.music } }
+        mix: { ...mix, stems: { ...mix.stems }, ambience: { ...mix.ambience } }
       };
     },
     destroy() {
