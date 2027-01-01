@@ -1,0 +1,189 @@
+/* Shared by the website sheet, game sheet and standalone card studio. */
+.pd .sheet--shelf,
+.sheet.sheet--shelf:has(.trophy-cabinet) { background:#f3f7fb; color:#0d1e31; --focus:#096799 }
+.trophy-cabinet,.story-card-studio {
+  --tc-line:#c5d7e6;
+  --tc-blue:#096799;
+  --tc-ink:#0d1e31;
+  --tc-space:clamp(16px,2.3vw,34px);
+  color:var(--tc-ink);
+  font:16px/1.4 "Hanken Grotesk",Arial,sans-serif;
+  text-align:left;
+  overflow-wrap:anywhere;
+  color-scheme:light;
+}
+.trophy-cabinet {
+  margin:auto;
+  max-width:1520px;
+  min-height:100%;
+  padding:var(--tc-space) clamp(16px,4vw,64px) calc(36px + env(safe-area-inset-bottom));
+  background:#f3f7fb;
+}
+:is(.trophy-cabinet,.story-card-studio) * { box-sizing:border-box; min-width:0 }
+:is(.trophy-cabinet,.story-card-studio) [hidden] { display:none }
+:is(.trophy-cabinet,.story-card-studio) :is(p,h2,h3,ul) { margin:0; padding:0 }
+:is(.trophy-cabinet,.story-card-studio) :is(button,input,textarea,select):focus-visible {
+  outline:3px solid #1496d4;
+  outline-offset:3px;
+}
+:is(.trophy-cabinet,.story-card-studio) :is(h2,h3) {
+  font:760 clamp(26px,2.2vw,36px)/1.08 "Saira","Arial Narrow",sans-serif;
+  font-stretch:79%;
+  letter-spacing:-.032em;
+}
+.trophy-head { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,26%) auto; gap:18px 4%; align-items:center }
+.trophy-head .close { align-self:start; background:var(--tc-ink); color:white; min-height:44px; padding:0 14px; border-radius:10px }
+.trophy-head .close:hover { background:var(--tc-blue) }
+.trophy-kicker { color:var(--tc-blue); font-size:12px; text-transform:uppercase; letter-spacing:.15em; font-weight:800 }
+.trophy-cabinet .trophy-title { font-size:clamp(42px,4.6vw,70px); margin:3px 0 7px }
+.trophy-note { color:#475b70 }
+.trophy-total { font-weight:600; color:#475b70 }
+.trophy-total strong { font-size:clamp(24px,2.3vw,36px); font-weight:800; color:var(--tc-ink); font-variant-numeric:tabular-nums }
+.trophy-total .sill-progress { height:10px; width:100%; background:#d5e4f0; border:0; border-radius:12px; overflow:hidden; margin-top:6px }
+.trophy-total .sill-progress-fill { display:block; background:linear-gradient(90deg,#096799,#1496d4); height:100%; border-radius:inherit }
+.trophy-actions,.trophy-tools,.trophy-filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.trophy-head > .trophy-actions,.trophy-custom > :is(h3,p,.trophy-actions) { grid-column:1/-1 }
+.trophy-action,.trophy-filter,.trophy-arrow {
+  cursor:pointer;
+  min-height:44px;
+  padding:10px 16px;
+  border:1px solid var(--tc-line);
+  border-radius:10px;
+  background:white;
+  color:var(--tc-ink);
+  font:700 15px/1.25 "Hanken Grotesk",Arial,sans-serif;
+  text-align:center;
+}
+.trophy-action.primary,.trophy-action[aria-pressed="true"],.trophy-action[aria-expanded="true"] {
+  background:var(--tc-blue);
+  border-color:var(--tc-blue);
+  color:white;
+}
+.trophy-action.danger { color:#9f342c; border-color:transparent }
+.trophy-actions .sill-copy-btn { box-shadow:none }
+:is(.trophy-action,.trophy-filter,.trophy-arrow):enabled:hover { border-color:var(--tc-blue); box-shadow:0 2px 6px #12365a21 }
+:is(.trophy-action,.trophy-arrow):disabled { opacity:.5; cursor:default }
+:is(.trophy-cabinet,.story-card-studio) .trophy-status:not(:empty) { padding:10px 0 0; font-weight:700; color:var(--tc-blue); user-select:text }
+.trophy-browse,.trophy-drawer,.trophy-custom { margin-top:var(--tc-space) }
+.trophy-tools { gap:10px; margin-bottom:12px }
+.trophy-filters { gap:5px; flex:1 1 auto }
+.trophy-filter { padding:8px 10px; font-size:14px; border-color:transparent; background:transparent }
+.trophy-filter span { font-size:13px; margin-left:6px; color:#475b70; font-variant-numeric:tabular-nums }
+.trophy-filter[aria-pressed="true"] { color:white; background:var(--tc-ink) }
+.trophy-filter[aria-pressed="true"] span { color:#9fe3ff }
+.trophy-arrow { display:grid; place-items:center; width:44px; padding:0; border-radius:50% }
+.trophy-arrow svg { width:20px; height:20px }
+.trophy-tools .sill-search { flex:1 1 210px; max-width:340px }
+.trophy-tools .trophy-actions { margin-left:auto }
+
+/* A single continuous rail. Keep the glass bases aligned even for long names. */
+.trophy-line {
+  --tc-glass:clamp(140px,18vh,204px);
+  position:relative;
+  display:flex;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scroll-snap-type:x proximity;
+  scroll-padding-inline:12px;
+  scrollbar-color:#6895b3 #102a43;
+  scrollbar-width:thin;
+  border-radius:18px;
+  background:
+    linear-gradient(transparent calc(var(--tc-glass) + 10px),#9fcbdf calc(var(--tc-glass) + 11px),#e2eef7 calc(var(--tc-glass) + 16px),#6995b5 calc(var(--tc-glass) + 20px),#102a43 calc(var(--tc-glass) + 26px)),
+    radial-gradient(ellipse at 55% 105%,#5796b7,transparent 74%),linear-gradient(#0d1e31,#25567d);
+  padding:18px 12px 12px;
+}
+.trophy-line .trophy-group { list-style:none; display:flex; align-items:stretch; flex:none }
+.trophy-group:not([hidden]) ~ .trophy-group { border-left:1px solid #ffffff30; margin-left:8px; padding-left:8px }
+.trophy-group li { flex:none; scroll-snap-align:start }
+.trophy-glass {
+  display:grid;
+  align-content:start;
+  justify-items:center;
+  width:clamp(132px,11vw,177px);
+  height:100%;
+  padding:0 4px;
+  border:0;
+  font:inherit;
+  text-align:center;
+  background:transparent;
+  cursor:pointer;
+  border-radius:10px;
+}
+.trophy-art { display:grid; height:var(--tc-glass); aspect-ratio:3/4; max-width:100% }
+.trophy-art > * { grid-area:1/1; width:100%; height:100%; object-fit:contain; display:block }
+.trophy-art > :first-child { opacity:.65; filter:saturate(.6) }
+.trophy-art > :last-child { opacity:.45 }
+.trophy-glass:is(.is-full,:hover,[aria-pressed="true"]) .trophy-art > :first-child { opacity:1; filter:drop-shadow(0 5px 9px #07182880) }
+.trophy-glass:is(.is-full,:hover,[aria-pressed="true"]) .trophy-art > :last-child { opacity:0 }
+.trophy-caption { margin-top:14px; width:100%; border-radius:9px; color:white; padding:9px 6px; line-height:1.25; font-size:15px; overflow-wrap:anywhere }
+.trophy-mark { display:block; font-size:13px; color:#c5d7e6; margin-top:4px }
+.is-full .trophy-mark { color:#8bddff; font-weight:700 }
+.trophy-glass:hover .trophy-caption { background:#ffffff18 }
+.trophy-glass[aria-pressed="true"] .trophy-caption { background:white; color:var(--tc-ink) }
+.trophy-glass[aria-pressed="true"] .trophy-mark { color:var(--tc-blue) }
+.trophy-line .trophy-empty { color:white; padding:44px 16px; text-align:center; width:100% }
+
+.trophy-cabinet .swing,.trophy-custom,.story-card-studio {
+  display:grid;
+  grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+  gap:var(--tc-space);
+  align-items:start;
+  background:white;
+  padding:var(--tc-space);
+  border:1px solid #d5e4f0;
+  border-radius:16px;
+}
+.trophy-cabinet .swing { margin:18px 0 0; grid-area:auto; clip-path:none; min-height:0 }
+.trophy-custom { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.trophy-detail { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+.trophy-detail :is(p,h3) { width:100% }
+.trophy-place { font-weight:700; color:var(--tc-blue) }
+.trophy-editor,.story-card-controls { display:grid; gap:14px }
+.trophy-field { display:grid; gap:5px; font-size:14px; font-weight:700; text-align:left }
+:is(.trophy-cabinet,.story-card-studio) :is(input,textarea,select) {
+  min-width:0;
+  min-height:44px;
+  padding:10px 12px;
+  border:1px solid #a5bdcf;
+  background:#fff;
+  color:var(--tc-ink);
+  border-radius:9px;
+  font:400 16px/1.35 "Hanken Grotesk",Arial,sans-serif;
+  user-select:text;
+}
+.trophy-field > *, .story-card-controls > textarea { width:100% }
+:is(.trophy-cabinet,.story-card-studio) textarea { resize:vertical; min-height:88px }
+.trophy-drawer > .trophy-action { margin-bottom:12px }
+.story-card-studio { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center }
+.story-card-preview { display:grid; place-items:center; background:#dceaf4; border-radius:12px; padding:18px }
+.story-card-canvas { display:block; width:100%; max-width:400px; height:auto; border-radius:6px; box-shadow:0 8px 28px #0d1e312b }
+.story-card-controls { grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start }
+.story-card-controls > :is(h3,p,textarea,button),.story-card-controls > label:has([name="mode"]),.story-card-controls > label:has([name="resort"]) { grid-column:1/-1 }
+.trophy-status:empty { display:none }
+@media (prefers-reduced-motion:no-preference) {
+  .trophy-art { transition:transform .18s ease }
+  .trophy-glass:is(:hover,[aria-pressed="true"]) .trophy-art { transform:translateY(-5px) }
+}
+@media (max-width:960px) {
+  .trophy-tools .sill-search { max-width:none }
+  .trophy-filters { flex-basis:100%; flex-wrap:nowrap; overflow-x:auto; padding-block:5px; scrollbar-width:thin }
+  .trophy-filters .trophy-filter:focus-visible { outline-offset:-3px }
+  .trophy-filter { flex:none }
+  .story-card-controls { grid-template-columns:1fr }
+}
+@media (max-width:720px) {
+  .trophy-head { grid-template-columns:minmax(0,1fr) auto; gap:12px }
+  .trophy-head .close { grid-area:1/2 }
+  .trophy-total { grid-column:1/-1; display:flex; gap:12px; align-items:center }
+  .trophy-total p { white-space:nowrap }
+  .trophy-total .sill-progress { flex:1; margin:0 }
+  .trophy-action { font-size:14px; padding:9px 12px; flex:auto }
+  .trophy-tools .sill-search { flex-basis:130px; width:0 }
+  .trophy-cabinet .swing,.trophy-custom,.story-card-studio { grid-template-columns:minmax(0,1fr) }
+  .trophy-line { --tc-glass:142px }
+  .trophy-glass { width:126px }
+  .trophy-editor { border-top:1px solid var(--tc-line); padding-top:16px }
+  .story-card-preview { padding:10px }
+  .story-card-canvas { max-width:260px }
+}

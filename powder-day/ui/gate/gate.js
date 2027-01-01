@@ -25,7 +25,7 @@ if (typeof document !== "undefined" && ![...document.querySelectorAll('link[rel=
   document.head.append(h("link", { rel: "stylesheet", href: css }));
 }
 
-export function mountGateCheck(root, { safety, content, save, reduced = false, onClose, start = "door", showResources = false, audio }) {
+export function mountGateCheck(root, { safety, content, save, reduced = false, onClose, onShareMilestone, start = "door", showResources = false, audio }) {
   const { HONEST, STATIONS, TRAINING, FORECASTS, SOURCES } = safety;
   const signs = (content && content.SIGNS_JA) || {};
   const opener = document.activeElement;
@@ -154,9 +154,12 @@ export function mountGateCheck(root, { safety, content, save, reduced = false, o
     const row = (url, name, under) => { const a = link(url, name), id = `hut-by-${++ids}`; a.setAttribute("aria-describedby", id); return h("li", {}, a, h("span", { class: "lop-fine", id }, under)); };
     const list = (rows, kind) => h("ul", { class: "hut-list" }, rows.map((r) => row(r.url, r.name, (kind ? `${KIND[r.kind]}. ` : "") + [r.by, r.where].filter(Boolean).join(", "))));
     const out = (cls) => h("button", { type: "button", class: `lop-btn ${cls}`, onclick: leave }, "Leave the hut");
+    const shareCard = onShareMilestone && save.stampCount() > 0
+      ? h("button", { type: "button", class: `lop-btn${five ? "" : " lop-btn--quiet"}`, onclick: () => onShareMilestone() }, "Share Milestone Card")
+      : null;
     put("back", h("div", { class: "hut-card hut-card--back lop-paper lop-on-light" },
       h("header", { class: "hut-back__head" }, title, h("p", { class: "lop-body" }, HONEST.course), five ? h("p", { class: "lop-body hut-strong" }, HONEST.open) : null, five ? h("div", { class: "hut-back__ink", html: STAMP_ORDER.map((id) => `<span style="--turn:${STAMP_TURN[id]}deg">${stampSVG(id)}</span>`).join("") }) : null,
-        h("div", { class: "hut-row" }, out(""), h("button", { type: "button", class: "lop-btn lop-btn--quiet", onclick: () => card() }, "Turn the card back"))),
+        h("div", { class: "hut-row" }, out(""), shareCard, h("button", { type: "button", class: "lop-btn lop-btn--quiet", onclick: () => card() }, "Turn the card back"))),
       h("section", { class: "hut-back__col" }, h("h3", { class: "lop-small-title" }, "Real training"), list(TRAINING, true), h("h3", { class: "lop-small-title" }, "Real forecasts"), list(FORECASTS)),
       h("section", { class: "hut-back__col" }, h("h3", { class: "lop-small-title" }, "Where this comes from"),
         h("ul", { class: "hut-list" }, Object.values(SOURCES).map((s) => row(s.url, s.name, s.by + (s.note === "[JP]" ? ", from the Japanese page" : ""))))),

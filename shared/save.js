@@ -18,6 +18,9 @@ export const RIDER = {
 const blank = () => ({
   v: 1,
   glasses: [],                                   // resort ids the visitor says they have skied
+  customResorts: [],                             // visitor-added resorts: { id, name, where, region, high, createdAt }
+  resortStories: {},                             // resort id -> { text, season, updatedAt }
+  profile: { name: "", handle: "" },             // optional rider name and @handle for story cards and town square
   stamps: { kit: 0, forecast: 0, partner: 0, beacon: 0, rules: 0 }, // time earned in ms, 0 = not yet
   capeUnlocked: false,
   rides: 0,                                      // chairlift rides taken
@@ -29,6 +32,33 @@ const blank = () => ({
   settings: { motion: "auto", sound: true, quality: "auto", buzz: true } // motion: auto | reduced | full, quality: auto | lite | full
 });
 
+function sanitizeCustomResort(item) {
+  if (!item || typeof item !== "object") return null;
+  const id = String(item.id || "").trim();
+  const name = String(item.name || "").trim().slice(0, 48);
+  if (!id || !name) return null;
+  const where = String(item.where || "").trim().slice(0, 60);
+  const region = ["japan", "namerica", "europe", "ausnz", "other"].includes(item.region) ? item.region : "other";
+  const highNum = Number(item.high);
+  const high = Number.isFinite(highNum) && highNum > 0 && highNum < 9000 ? Math.round(highNum) : null;
+  const createdAt = Number(item.createdAt) || Date.now();
+  return { id, name, where: where || "Custom mountain", region, high, createdAt };
+}
+
+function sanitizeResortStories(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, entry] of Object.entries(raw)) {
+    if (!id || id === "__proto__" || id === "constructor" || id === "prototype") continue;
+    if (!entry || typeof entry !== "object") continue;
+    const text = String(entry.text || "").trim().slice(0, 600);
+    const season = String(entry.season || "").trim().slice(0, 32);
+    if (!text && !season) continue;
+    out[id] = { text, season, updatedAt: Number(entry.updatedAt) || Date.now() };
+  }
+  return out;
+}
+
 export function createSave(storage) {
   let store = storage;
   if (store === undefined) { try { store = window.localStorage; store.getItem(KEY); } catch (e) { store = null; } }
@@ -39,7 +69,26 @@ export function createSave(storage) {
       const got = JSON.parse(raw);
       if (got && got.v === 1) {
         const base = blank();
-        data = { ...base, ...got, stamps: { ...base.stamps, ...got.stamps }, settings: { ...base.settings, ...got.settings }, runs: { ...got.runs }, splits: { ...got.splits }, goals: { ...got.goals }, seen: { ...got.seen }, rider: { ...base.rider, ...got.rider } };
+        const customResorts = Array.isArray(got.customResorts) ? got.customResorts.map(sanitizeCustomResort).filter(Boolean) : [];
+        const resortStories = sanitizeResortStories(got.resortStories);
+        const profile = {
+          name: String(got.profile?.name || "").trim().slice(0, 48),
+          handle: String(got.profile?.handle || "").trim().slice(0, 36)
+        };
+        data = {
+          ...base,
+          ...got,
+          customResorts,
+          resortStories,
+          profile,
+          stamps: { ...base.stamps, ...got.stamps },
+          settings: { ...base.settings, ...got.settings },
+          runs: { ...got.runs },
+          splits: { ...got.splits },
+          goals: { ...got.goals },
+          seen: { ...got.seen },
+          rider: { ...base.rider, ...got.rider }
+        };
         if (Object.values(data.runs).some(r => r?.count > 0)) data.capeUnlocked = true;
         if (!Array.isArray(data.glasses)) data.glasses = [];
       }
@@ -58,6 +107,55 @@ export function createSave(storage) {
 
     hasGlass: (id) => data.glasses.includes(id),
     toggleGlass(id) { const i = data.glasses.indexOf(id); if (i < 0) data.glasses.push(id); else data.glasses.splice(i, 1); write("glasses"); return i < 0; },
+
+    customResorts: () => data.customResorts.slice(),
+    addCustomResort({ name, where = "", region = "other", high = null, story = "", season = "" } = {}) {
+      const cleanName = String(name || "").trim().slice(0, 48);
+      if (!cleanName) return null;
+      const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 20) || "peak";
+      const id = "custom-" + slug + "-" + Date.now().toString(36) + Math.floor(Math.random() * 36).toString(36);
+      const item = sanitizeCustomResort({ id, name: cleanName, where, region, high, createdAt: Date.now() });
+      if (!item) return null;
+      data.customResorts.push(item);
+      if (!data.glasses.includes(item.id)) data.glasses.push(item.id);
+      const cleanStory = String(story || "").trim().slice(0, 600);
+      const cleanSeason = String(season || "").trim().slice(0, 32);
+      if (cleanStory || cleanSeason) {
+        data.resortStories[item.id] = { text: cleanStory, season: cleanSeason, updatedAt: Date.now() };
+      }
+      write("glasses");
+      return item;
+    },
+    removeCustomResort(id) {
+      const prev = data.customResorts.length;
+      data.customResorts = data.customResorts.filter((r) => r.id !== id);
+      const gi = data.glasses.indexOf(id);
+      if (gi >= 0) data.glasses.splice(gi, 1);
+      delete data.resortStories[id];
+      if (data.customResorts.length !== prev || gi >= 0) write("glasses");
+      return data.customResorts.length !== prev;
+    },
+    getResortStory: (id) => data.resortStories[id] || null,
+    setResortStory(id, { text = "", season = "" } = {}) {
+      if (!id) return null;
+      const cleanText = String(text || "").trim().slice(0, 600);
+      const cleanSeason = String(season || "").trim().slice(0, 32);
+      if (!cleanText && !cleanSeason) {
+        delete data.resortStories[id];
+        write("stories");
+        return null;
+      }
+      data.resortStories[id] = { text: cleanText, season: cleanSeason, updatedAt: Date.now() };
+      write("stories");
+      return data.resortStories[id];
+    },
+    getProfile: () => ({ ...data.profile }),
+    setProfile({ name, handle } = {}) {
+      if (name !== undefined) data.profile.name = String(name || "").trim().slice(0, 48);
+      if (handle !== undefined) data.profile.handle = String(handle || "").trim().slice(0, 36);
+      write("profile");
+      return { ...data.profile };
+    },
 
     hasStamp: (id) => !!data.stamps[id],
     stamp(id) { if (!STAMP_IDS.includes(id) || data.stamps[id]) return false; data.stamps[id] = Date.now(); write("stamps"); return true; },

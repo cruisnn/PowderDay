@@ -12,6 +12,7 @@ export function finishView(ctx, { result }) {
   const again = h("button.lop-btn", { type: "button", onclick: () => game.act("again") }, symbol("again"), "Go again");
   const lift = h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => game.act("ride") }, "Ride the lift");
   const home = h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => game.act("home") }, "Village");
+  const share = h("button.lop-btn.lop-btn--quiet", { type: "button", onclick: () => ctx.open("shelf", { initialMode: "milestone" }) }, "Share Card");
 
   const paint = (r) => {
     const run = runs(content)[r.run] || runs(content).groomed, mine = save.data.runs[r.run];
@@ -49,7 +50,7 @@ export function finishView(ctx, { result }) {
         judged
           ? h("dl.stubend-more", null, cell("Time", clock(r.time)), cell("Top speed", num(r.top), "km/h"), lines())
           : h("dl.stubend-more", null, scored ? cell("Time", clock(r.time)) : null, cell("Top speed", num(r.top), "km/h"), lines(), n.near ? cell("Close ones", num(n.near), high.tight ? num(high.tight) + (high.tight > 1 ? " tight lines" : " tight line") : "") : null),
-        h("div.stubend-go", null, again, lift, home)),
+        h("div.stubend-go", null, again, lift, home, share)),
       slip));
     ctx.say((judged ? `Finished. ${run.name}. Score ${pts(r.score)} out of 100. Time ${clockWords(r.time)}.`
       : `Finished. ${run.name}, ${clockWords(r.time)}. Score ${pts(r.score)}. Top speed ${num(r.top)} kilometres an hour. Vertical drop ${num(r.drop)} metres.`) + (best && best[1] ? ` Best trick: ${best[1]}.` : "") + (mark ? " " + mark[1] + "." : ""));

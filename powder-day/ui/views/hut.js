@@ -30,6 +30,7 @@ export function hutView(ctx) {
     if (dead) return;
     gate = m.mountGateCheck(host, { safety, content, save, reduced: ctx.calm(),
       start: ctx.flags.station, showResources: ctx.flags.resources, audio: game.audio,
+      onShareMilestone: () => ctx.open("shelf", { initialMode: "milestone" }),
       onClose: ({ unlocked } = {}) => { gate = null; if (unlocked) ctx.say(safety.HONEST.done); leave(); } });
     if (wantFocus) focusIn();
   }).catch((e) => { console.warn("The gate check did not load: " + (e && e.message)); if (!dead) standIn(); });

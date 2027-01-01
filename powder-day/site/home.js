@@ -1,9 +1,15 @@
-import { FILMS, LINKS, STORY, STORY_LEAD } from "../../shared/content.js";
+import * as content from "../../shared/content.js";
+import { createSave } from "../../shared/save.js";
+import { initHero } from "./hero-brand.js";
+import { mountSocialShowcase } from "./social-showcase.js";
+import { mountCommunityForum } from "./community.js";
 
+const { FILMS, LINKS, STORY, STORY_LEAD } = content;
 const $ = selector => document.querySelector(selector);
 const play = $(".play");
-const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const query = new URLSearchParams(location.search);
+const stillSrc = "site/utsuroi-snow.jpg";
+const save = createSave();
 
 // Carry a clean local playtest view into Powder Day without site-only camera parameters.
 if (query.has("nobar") && play) {
@@ -12,109 +18,41 @@ if (query.has("nobar") && play) {
   play.href = target.href;
 }
 
-const vista = $(".vista"), openClip = $(".film-open"), loopClip = $(".film-loop"), still = $(".snow");
-const stillSrc = "site/utsuroi-snow.jpg";
-let serial = 0, timeout, loopReady = false, handed = false;
+async function openPanel(name, props = {}) {
+  try {
+    const { bindSave, open } = await import("./panels.js");
+    bindSave(save);
+    await open(name, props);
+  } catch (error) {
+    console.error(error);
+    $("#status").textContent = "Couldn't load this section. Please try again.";
+  }
+}
 
-function reveal() {
-  vista.classList.remove("waiting");
-  clearTimeout(timeout);
+function openFilmByIndex(filmIndex) {
+  const film = FILMS[Number(filmIndex)] || FILMS[0];
+  return openPanel("lodge", { filmId: film?.id });
 }
-function pauseClips() {
-  openClip.pause();
-  loopClip.pause();
-}
-function showStill() {
-  reveal();
-  vista.classList.remove("playing", "looping");
-  pauseClips();
-  still.src = stillSrc;
-}
-function canMove() {
-  return !motion.matches && !navigator.connection?.saveData;
-}
-function armLoop() {
-  loopReady = false;
-  loopClip.muted = true;
-  loopClip.defaultMuted = true;
-  loopClip.loop = true;
-  loopClip.playsInline = true;
-  loopClip.preload = "auto";
-  loopClip.oncanplay = () => { loopReady = true; };
-  loopClip.onerror = () => { loopReady = false; };
-  if (!loopClip.getAttribute("src")) {
-    loopClip.src = "site/utsuroi-loop.mp4";
-    loopClip.load();
-  } else if (loopClip.readyState >= 2) {
-    loopReady = true;
-  }
-}
-function handoff(version) {
-  if (serial !== version || handed) return;
-  handed = true;
-  if (!loopReady) {
-    showStill();
-    return;
-  }
-  try { loopClip.currentTime = 0; } catch (e) { /* some browsers reject a seek before metadata */ }
-  loopClip.play().then(() => {
-    if (serial !== version) return;
-    vista.classList.add("looping");
-    vista.classList.remove("playing");
-    reveal();
-    setTimeout(() => { if (serial === version) openClip.pause(); }, 480);
-  }).catch(() => { if (serial === version) showStill(); });
-}
-function playFilm() {
-  const version = ++serial;
-  handed = false;
-  vista.classList.add("film");
-  still.src = stillSrc;
-  still.alt = "Mount Yotei rising over snow-covered Hokkaido";
-  vista.classList.remove("playing", "looping");
-  pauseClips();
-  if (!canMove()) {
-    if (openClip.hasAttribute("src")) { openClip.removeAttribute("src"); openClip.load(); }
-    if (loopClip.hasAttribute("src")) { loopClip.removeAttribute("src"); loopClip.load(); }
-    reveal();
-    return;
-  }
-  armLoop();
-  openClip.muted = true;
-  openClip.defaultMuted = true;
-  openClip.playsInline = true;
-  openClip.preload = "auto";
-  openClip.src = "site/utsuroi.mp4";
-  openClip.onplaying = () => {
-    if (serial !== version || openClip.paused) return;
-    vista.classList.add("playing");
-  };
-  // In the 4K Utsuroi cut, Blaize's powder spray fills the lens around 3.75s into the shot.
-  openClip.ontimeupdate = () => {
-    if (serial !== version) return;
-    if (openClip.currentTime >= 3.75) reveal();
-    if (openClip.duration && openClip.duration - openClip.currentTime <= 0.28) handoff(version);
-  };
-  openClip.onended = () => handoff(version);
-  openClip.onerror = () => { if (serial === version) showStill(); };
-  vista.classList.add("waiting");
-  timeout = setTimeout(reveal, 5400);
-  openClip.play().catch(() => { if (serial === version) showStill(); });
-}
-function toggleTitles() {
-  const hide = vista.classList.toggle("clean");
-  $(".hero-copy").inert = hide;
-  $("#scene").setAttribute("aria-pressed", hide);
-  $("#scene").setAttribute("aria-label", $("#scene").title = hide ? "Show titles" : "Hide titles");
-}
-$("#replay").onclick = () => playFilm();
-$("#scene").onclick = toggleTitles;
-$(".hero-copy").onfocusin = reveal;
-motion.addEventListener("change", () => { if (motion.matches) playFilm(); });
-playFilm();
 
-$("#story h2").textContent = STORY_LEAD;
-$("#story div+div p").textContent = STORY[1];
+function scrollToSection(target) {
+  const node = typeof target === "string" ? document.querySelector(target) : target;
+  if (!node) return;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  node.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+}
+
+// 1. Hero opening pass -> white-powder Love of Powder logo reveal -> crisp 4K Mount Yotei still.
+initHero($(".vista"));
+
+// 2. 3D Kinetic Community & Social Showcase + Creator Spotlights.
+mountSocialShowcase($("#showcase"), {
+  content,
+  onOpenFilm: openFilmByIndex,
+  onOpenPanel: name => openPanel(name),
+  onScrollTo: scrollToSection
+});
+
+// 3. Featured Films strip (original Hokkaido filmmaking by Blaize Kelly).
 for (const i of [0, 2, 6]) {
   const f = FILMS[i], card = document.createElement("a");
   card.className = "card";
@@ -126,26 +64,45 @@ for (const i of [0, 2, 6]) {
   img.src = f.thumbFallback;
   card.querySelector(".frame span").textContent = f.length;
   card.querySelector("strong").textContent = f.title.split(" | ")[0].replace(" (Full Ski Film)", "");
-  card.querySelector("small").textContent = f.where + " · Filmed by Blaize Kelly";
+  card.querySelector("small").textContent = f.where + " · " + f.credit;
   $("#reels").append(card);
 }
-for (const key of ["instagram", "facebook", "threads"]) {
+
+// 4. Website Community Town Square / Lodge Board.
+mountCommunityForum($("#community"), {
+  content,
+  save,
+  onOpenPanel: name => openPanel(name)
+});
+
+// 5. Our Story preview (Marlene's approved sentences verbatim).
+$("#story h2").textContent = STORY_LEAD;
+$("#story div+div p").textContent = STORY[1];
+
+// 6. Footer official channels.
+for (const key of ["instagram", "facebook", "threads", "youtube"]) {
   const item = LINKS[key];
   if (!item) continue;
   const a = document.createElement("a");
-  a.href = item.url; a.textContent = item.label;
+  a.href = item.url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.textContent = item.label;
   $(".end nav").append(a);
 }
+
+// 7. Panel and film link delegation.
 document.addEventListener("click", async e => {
   const trigger = e.target.closest("[data-panel],[data-film]");
   if (!trigger || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
   e.preventDefault();
   try {
-    const { open } = await import("./panels.js");
+    const { bindSave, open } = await import("./panels.js");
+    bindSave(save);
     await open(trigger.dataset.panel || "lodge", { filmId: FILMS[trigger.dataset.film]?.id });
   } catch (error) {
     console.error(error);
     if (trigger.href) location.assign(trigger.href);
-    else $("#status").textContent = "Couldn’t load this section. Please try again.";
+    else $("#status").textContent = "Couldn't load this section. Please try again.";
   }
 });

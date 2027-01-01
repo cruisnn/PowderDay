@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Love of Powder | Ski films from Hokkaido</title>
-<meta name="description" content="Watch Hokkaido ski films, browse Trophies, and read the story behind Love of Powder.">
+<title>Love of Powder | Global Powder Culture, Ski Films & Community</title>
+<meta name="description" content="Love of Powder is the global powder-culture community: Hokkaido ski films, creator spotlights, resort trophies, Instagram Story cards, the Lodge Board, and Powder Day.">
 <link rel="icon" href="../assets/brand/icon-512.png">
 <script>
   // Old direct links into a specific game scene are still playable.
@@ -14,58 +14,72 @@
   }
 </script>
 <link rel="stylesheet" href="site/home.css">
+<link rel="stylesheet" href="site/hero-brand.css">
+<link rel="stylesheet" href="site/social-showcase.css">
+<link rel="stylesheet" href="site/community.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Saira:wdth,wght@75..100,500..800&display=swap" media="print" onload="this.media='all'">
 <script type="module" src="site/home.js"></script>
 </head>
 <body>
-<a class="skip" href="#films">Skip to films</a>
+<a class="skip" href="#showcase">Skip to community</a>
 <header class="mast">
   <a href="./" class="brand"><img src="../assets/brand/wordmark.svg" alt="Love of Powder" width="1988" height="361"></a>
   <nav aria-label="Website">
     <a href="#films">Films</a>
-    <button data-panel="shelf">Trophies</button>
+    <a href="#community">Community</a>
+    <button type="button" data-panel="shelf">Trophies</button>
     <a href="#story">Our Story</a>
-    <button data-panel="merch">Merch</button>
-    <button data-panel="board">Contact Us</button>
+    <button type="button" data-panel="merch">Merch</button>
+    <button type="button" data-panel="board">Contact Us</button>
   </nav>
   <a class="play" href="play.html">Powder Day</a>
 </header>
 <main>
-  <section class="vista film" aria-label="Hokkaido opening">
+  <section class="vista film" aria-label="Love of Powder opening">
     <img class="snow" src="site/utsuroi-snow.jpg" fetchpriority="high" alt="Mount Yotei rising over snow-covered Hokkaido">
     <video class="film-open" muted playsinline disablepictureinpicture preload="auto" aria-hidden="true"></video>
-    <video class="film-loop" muted playsinline disablepictureinpicture preload="auto" loop aria-hidden="true"></video>
     <div class="hero-copy">
-      <p class="eyebrow">Ski films by Blaize Kelly</p>
-      <h1>A Hokkaido Winter</h1>
-      <a class="watch" href="https://www.youtube.com/watch?v=2_Iuedf7pn8" data-film="0">Watch Utsuroi <span>55:35</span></a>
+      <p class="eyebrow">Global Powder Culture · Since 2018</p>
+      <h1>Bringing Powder to the People</h1>
+      <p class="hero-sub">Creator ski films, resort trophies, shareable mountain cards, and a community town square built for deep winter days.</p>
+      <div class="hero-actions">
+        <a class="watch" href="https://www.youtube.com/watch?v=2_Iuedf7pn8" data-film="0">Watch Featured Film <span>55:35</span></a>
+        <a class="hero-secondary" href="#community">Join Town Square</a>
+      </div>
     </div>
     <div class="takes" role="group" aria-label="Opening controls">
-      <button id="replay" aria-label="Replay opening" title="Replay opening">Replay</button>
-      <button id="scene" aria-label="Hide titles" title="Hide titles" aria-pressed="false">
+      <button type="button" id="replay" aria-label="Replay opening" title="Replay opening">Replay</button>
+      <button type="button" id="scene" aria-label="Hide titles" title="Hide titles" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
       </button>
     </div>
   </section>
+
+  <section id="showcase" class="showcase-band" aria-label="Community and Creator Showcase"></section>
+
   <section id="films" class="selection">
-    <div class="heading"><h2>Featured Films</h2><button class="text-link" data-panel="lodge">All Films</button></div>
-    <p class="section-note">Blaize Kelly is the featured family filmmaker. Love of Powder is the wider powder culture brand.</p>
+    <div class="heading"><h2>Featured Films</h2><button type="button" class="text-link" data-panel="lodge">All Films</button></div>
+    <p class="section-note">Original mountain films from featured filmmaker Blaize Kelly, hosted inside the wider Love of Powder creator platform.</p>
     <div id="reels"></div>
   </section>
+
+  <section id="community" class="community-band" aria-label="Community Town Square"></section>
+
   <div class="discover">
-    <button data-panel="shelf"><strong>Trophies</strong><span>Browse 29 resorts, tick the mountains you have skied, and watch your trophy shelf grow.</span></button>
-    <button data-panel="merch"><strong>Merch</strong><span>Upcoming Love of Powder gear, plus Powder Day tees earned on the mountain. Nothing is for sale yet.</span></button>
+    <button type="button" data-panel="shelf"><strong>Trophies &amp; Story Cards</strong><span>Browse 29 classic resorts, add your own mountains, save trip memories, and download an Instagram Story card for @loveofpowder.</span></button>
+    <button type="button" data-panel="merch"><strong>Merch</strong><span>Upcoming Love of Powder gear, plus Powder Day tees earned on the mountain. Nothing is for sale yet.</span></button>
   </div>
+
   <section id="story">
     <div><p class="eyebrow">Love of Powder · Since 2018</p><h2></h2></div>
-    <div><p></p><button class="text-link" data-panel="story">Read Our Story</button></div>
+    <div><p></p><button type="button" class="text-link" data-panel="story">Read Our Story</button></div>
   </section>
 </main>
 <footer class="end">
   <img src="../assets/brand/icon.svg" width="52" height="52" alt="Love of Powder">
   <div class="end-copy">
     <p class="end-credit">The skier gets the credit. Always. Love of Powder asks first, names the people and the place, and shares work only with permission.</p>
-    <button class="text-link" data-panel="board">Contact Us</button>
+    <button type="button" class="text-link" data-panel="board">Contact Us</button>
   </div>
   <nav aria-label="Social channels"></nav>
 </footer>

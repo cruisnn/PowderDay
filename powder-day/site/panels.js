@@ -31,14 +31,14 @@ const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new P
   link.onload = resolve;
   link.onerror = reject;
   document.head.append(link);
-}))).then(() => new Promise((resolve) => {
+}))).then(() => Promise.all(["site/trophies.css", "site/home.css"].map(href => new Promise((resolve) => {
   const skin = document.createElement("link");
   skin.rel = "stylesheet";
-  skin.href = "site/home.css";
+  skin.href = href;
   skin.onload = resolve;
   skin.onerror = resolve;
   document.head.append(skin);
-}));
+}))));
 const views = { lodge:filmsPanel, story:storyPanel, shelf:sillPanel, board:boardPanel, training:trainingPanel, merch:merchPanel };
 const stack = new Map();
 const playHref = () => {
@@ -54,6 +54,9 @@ const ctx = {
   calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   launch: () => location.assign(playHref())
 };
+export function bindSave(sharedSave) {
+  if (sharedSave) ctx.save = sharedSave;
+}
 export async function open(name, props = {}) {
   await styles;
   if (stack.has(name)) return;

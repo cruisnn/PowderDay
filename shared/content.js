@@ -117,13 +117,226 @@ export const TROPHY = {
   story: [
     "Love of Powder keeps a family tradition: after a ski trip, we bring home one shot glass that matches the place.",
     "Each glass is a small trophy for a mountain you have skied.",
-    "Browse the 29 resorts, tick the ones you have ridden, and watch your trophy shelf grow."
+    "Browse the 29 resorts, add your own mountains, save trip memories, and export a shareable Love of Powder card."
   ],
-  invite: "Tick a mountain you have skied. Your shelf is saved in this browser.",
+  invite: "Tick a mountain you have skied, add your own resorts, and attach a trip memory. Everything stays saved in this browser.",
   empty: "Not on your shelf yet.",
   home: { id: "home", name: "Powder Day", where: "The mountain in this game", note: "Earned at the gate, one stamp at a time." },
   draft: true
 };
+
+// Community & Creator Showcase highlights for the homepage 3D kinetic feed.
+// Honest framing: real Love of Powder channels, Blaize Kelly as featured original filmmaker, and open creator spotlight slots.
+export const COMMUNITY_HIGHLIGHTS = [
+  {
+    id: "featured-utsuroi",
+    kind: "Featured Film",
+    badge: "Original Filmmaker",
+    title: "UTSUROI - A Hokkaido Winter",
+    subtitle: "Fifty-five minutes of deep Hokkaido storms, tree lines, and quiet morning skin tracks.",
+    credit: "Filmed by Blaize Kelly · Shared on Love of Powder",
+    location: "Hokkaido, Japan",
+    channel: "YouTube",
+    actionLabel: "Watch Featured Film",
+    actionType: "film",
+    filmIndex: 0,
+    tone: "bluebird",
+    image: "https://i.ytimg.com/vi/2_Iuedf7pn8/hqdefault.jpg"
+  },
+  {
+    id: "creator-spotlight-open",
+    kind: "Creator Showcase",
+    badge: "Featured Riders",
+    title: "Get Featured on Love of Powder",
+    subtitle: "Skiers, snowboarders, and mountain filmmakers worldwide: tag @loveofpowder with your line, your crew, and who held the camera.",
+    credit: "The skier gets the credit. Always.",
+    location: "Worldwide · 50+ Mountains",
+    channel: "Instagram",
+    actionLabel: "Submit & Credit Guide",
+    actionType: "panel",
+    panel: "board",
+    tone: "night",
+    image: "site/utsuroi-snow.jpg"
+  },
+  {
+    id: "community-rusutsu-trees",
+    kind: "Powder Line",
+    badge: "Community Favourite",
+    title: "Birch Glades & Endless Refills",
+    subtitle: "Wide-spaced Hokkaido birch trees, waist-deep storm cycles, and chairlift stories shared across the global snow community.",
+    credit: "Filmed by Blaize Kelly · Rusutsu",
+    location: "Rusutsu, Hokkaido",
+    channel: "YouTube",
+    actionLabel: "Open Screening Room",
+    actionType: "film",
+    filmIndex: 2,
+    tone: "frost",
+    image: "https://i.ytimg.com/vi/SuWZCNWakAk/hqdefault.jpg"
+  },
+  {
+    id: "community-trophies-card",
+    kind: "Trophy Flywheel",
+    badge: "Community Cards",
+    title: "Stamp Your Resorts & Share Your Card",
+    subtitle: "Tick off the 29 classic mountains, add your own home hill, write a trip memory, and export an Instagram-ready Love of Powder card.",
+    credit: "Community Tradition · Since 2018",
+    location: "Your Trophy Shelf",
+    channel: "Instagram",
+    actionLabel: "Build Your Story Card",
+    actionType: "panel",
+    panel: "shelf",
+    tone: "cyan",
+    image: "site/birches-snow.jpg"
+  },
+  {
+    id: "community-town-square",
+    kind: "Town Square",
+    badge: "Lodge Board",
+    title: "Swap Snow Notes & Founder Stories",
+    subtitle: "Read longer mountain notes, drop today's snow report, talk touring gear, or share your cleanest Powder Day run in the web Lodge Board.",
+    credit: "Open Community Board · Local & Portable",
+    location: "Love of Powder Town Square",
+    channel: "Threads",
+    actionLabel: "Join the Town Square",
+    actionType: "scroll",
+    target: "#community",
+    tone: "slate",
+    image: "site/hollow-snow.jpg"
+  }
+];
+
+export const CREATOR_SPOTLIGHTS = [
+  {
+    name: "Blaize Kelly",
+    role: "Featured Original Filmmaker",
+    where: "Hokkaido, Japan",
+    note: "Creator of UTSUROI and Hokkaido winter ski films, bringing original mountain filmmaking to the Love of Powder platform.",
+    actionLabel: "Watch Films",
+    actionType: "film",
+    filmIndex: 0
+  },
+  {
+    name: "Marlene Kelly",
+    role: "Founder & Curator",
+    where: "50+ Resorts Worldwide",
+    note: "Started Love of Powder in 2018 to share deep powder moments and put every skier and filmmaker's credit front and centre.",
+    actionLabel: "Read Our Story",
+    actionType: "panel",
+    panel: "story"
+  },
+  {
+    name: "Next Featured Creator",
+    role: "Open Community Spotlight",
+    where: "Your Home Mountain",
+    note: "Have a powder edit, photo set, or mountain story? Tag @loveofpowder with skier and filmer credits to be considered for a feature.",
+    actionLabel: "How to Get Featured",
+    actionType: "panel",
+    panel: "board"
+  }
+];
+
+export const FORUM_CATEGORIES = [
+  { id: "all", label: "All Topics" },
+  { id: "snow", label: "Today's Snow & Trip Reports" },
+  { id: "notes", label: "Long-Form & Founder Notes" },
+  { id: "creators", label: "Creator Drops & Filming" },
+  { id: "gear", label: "Gear & Mountain Talk" },
+  { id: "powderday", label: "Powder Day Runs" }
+];
+
+export const FORUM_STARTER_THREADS = [
+  {
+    id: "starter-founder-welcome",
+    category: "notes",
+    title: "Welcome to the Love of Powder Town Square (Founder Note Space)",
+    author: "Marlene Kelly",
+    handle: "@loveofpowder",
+    role: "Founder Note",
+    location: "50+ Resorts Worldwide",
+    createdAt: "2027-01-01T08:00:00Z",
+    pinned: true,
+    upvotes: 24,
+    credit: "Love of Powder Community",
+    body: "When Love of Powder started in 2018, the joy was always the conversation under the clip: where the snow fell, which lift opened first, and who was behind the lens.\n\nThis Town Square is a quiet home for longer mountain stories, trip diaries, and community snow notes that do not fit inside a short social caption. Pull up a chair, share a resort memory, or export your board notes anytime.",
+    replies: [
+      {
+        id: "rep-welcome-1",
+        author: "Love of Powder Crew",
+        handle: "@loveofpowder",
+        createdAt: "2027-01-01T09:15:00Z",
+        body: "Reminder for everyone dropping clips or photos here: name the skier, name the person behind the camera, and share the mountain. The skier gets the credit. Always."
+      }
+    ]
+  },
+  {
+    id: "starter-snow-check",
+    category: "snow",
+    title: "Where are you chasing first tracks this winter? Drop your mountain & depth",
+    author: "Community Desk",
+    handle: "@loveofpowder",
+    role: "Starter Thread",
+    location: "Japan · Alps · Rockies · Aus/NZ",
+    createdAt: "2026-12-30T22:00:00Z",
+    pinned: false,
+    upvotes: 18,
+    credit: "Community Prompt",
+    body: "Sample starter thread ready for live winter check-ins. Tell the board what the snow feels like today: storm wind, cold smoke in the birch trees, spring corn, or waiting on the next front.\n\nTip: stamp the mountain in Trophies too so you can generate a matching Story Card.",
+    replies: [
+      {
+        id: "rep-snow-1",
+        author: "Niseko Dawn Patrol",
+        handle: "@powdercommunity",
+        createdAt: "2026-12-31T06:30:00Z",
+        body: "Sample check-in: light overnight refresh in the trees, best visibility down low before the afternoon wind picks up."
+      }
+    ]
+  },
+  {
+    id: "starter-creator-drop",
+    category: "creators",
+    title: "Creator Drop: UTSUROI - A Hokkaido Winter (Behind the Edit & Filming Notes)",
+    author: "Blaize Kelly",
+    handle: "@BlaizeKelly",
+    role: "Featured Filmmaker",
+    location: "Hokkaido, Japan",
+    createdAt: "2026-12-29T18:30:00Z",
+    pinned: false,
+    upvotes: 31,
+    credit: "Filmed by Blaize Kelly",
+    body: "A full 55-minute winter film shot across Hokkaido storms, Rusutsu birch glades, and a cold skin track up Mount Yotei.\n\nFellow ski filmmakers and riders: drop your camera setups, cold-battery tricks, or your latest winter edits in this topic so other creators can discover your work.",
+    replies: []
+  },
+  {
+    id: "starter-gear-talk",
+    category: "gear",
+    title: "One-ski quiver for a Hokkaido storm week vs spring touring",
+    author: "Lodge Bench",
+    handle: "@loveofpowder",
+    role: "Gear Talk",
+    location: "Gear & Mountain Talk",
+    createdAt: "2026-12-28T11:20:00Z",
+    pinned: false,
+    upvotes: 14,
+    credit: "Community Discussion",
+    body: "If you could only pack one ski width for a two-week Japan trip, do you go 112 mm float for the deep tree days or stay around 102 mm for mixed mornings and long traverses? Drop your waist width and bindings below.",
+    replies: []
+  },
+  {
+    id: "starter-powderday-runs",
+    category: "powderday",
+    title: "Powder Day Runs: Share your best Parkstyle score, clean landings, and Gate stamps",
+    author: "Powder Day Patrol",
+    handle: "@loveofpowder",
+    role: "Powder Day",
+    location: "Powder Day 3D Mountain",
+    createdAt: "2026-12-27T15:45:00Z",
+    pinned: false,
+    upvotes: 16,
+    credit: "Powder Day Community",
+    body: "Unlocked all five Avalanche Training stamps at the patrol hut or linked a clean rail-to-cork line on the Parkstyle run? Post your line here and generate a Powder Day Milestone card in Trophies to tag @loveofpowder.",
+    replies: []
+  }
+];
 
 // Upcoming gear. Keep this quiet until there is something real to sell.
 export const MERCH = {

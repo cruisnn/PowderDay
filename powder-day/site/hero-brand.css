@@ -1,0 +1,98 @@
+/* Keep the film painted through its fade, with the still in place behind it. */
+.vista.film.wiping .film-open {
+  visibility:visible;
+  transition:opacity .4s ease-out;
+}
+.vista.film.wiping:not(.playing) .film-open { opacity:0 }
+.vista.film.waiting .hero-copy,
+.vista.film.waiting::after,
+.vista.film[data-hero-state="opening"]:not(.playing) .film-open,
+.vista.film[data-hero-state="still"] .film-open,
+.vista.film[data-hero-state="still"] .hero-copy,
+.vista.film[data-hero-state="still"]::after { transition:none }
+
+.vista .hero-wipe {
+  position:absolute;
+  inset:-6% 0;
+  z-index:2;
+  display:grid;
+  place-content:center;
+  justify-items:center;
+  grid-template-columns:min(78%, 84svh, 880px);
+  gap:clamp(12px, 2svh, 28px);
+  pointer-events:none;
+  visibility:hidden;
+  opacity:0;
+  background:
+    radial-gradient(ellipse at 50% 48%, white 24%, #ffffff00 68%),
+    radial-gradient(ellipse at 15% 60%, white, #ffffff00 60%),
+    linear-gradient(155deg, #dfedf7, var(--snow, #f3f7fb) 48%, #e4f2fc);
+}
+.vista.wiping .hero-wipe {
+  visibility:visible;
+  opacity:1;
+  transition:opacity .26s ease-out;
+}
+.vista.settled .hero-wipe {
+  transform:translate3d(0, -4%, 0);
+  transition:opacity .52s ease-in-out, transform .52s ease-out, visibility 0s .52s;
+}
+.vista.settled .hero-copy {
+  transition-delay:.28s;
+}
+.vista.settled::after {
+  transition-delay:.18s;
+}
+
+/* Override the site's full-bleed image sizing and legacy film-settle rule. */
+.vista.film .hero-wipe img {
+  position:static;
+  z-index:auto;
+  display:block;
+  width:100%;
+  height:auto;
+  object-fit:contain;
+  animation:none !important;
+  will-change:auto;
+}
+.vista.wiping .hero-wipe img {
+  animation:powder-mark .44s .11s cubic-bezier(.2,.65,.3,1) both !important;
+}
+.vista .hero-wipe svg {
+  width:74%;
+  height:auto;
+  stroke:var(--blue, #1496d4);
+  stroke-width:2.8;
+  stroke-linecap:round;
+}
+.vista.wiping .hero-wipe path {
+  stroke-dasharray:1;
+  animation:powder-tracks .76s .28s cubic-bezier(.4,0,.18,1) both;
+}
+.vista.wiping .hero-wipe path + path { animation-delay:.34s }
+@keyframes powder-mark {
+  from { opacity:0; transform:scale(.94); filter:blur(8px) }
+  to { opacity:1; transform:scale(1); filter:blur(0) }
+}
+@keyframes powder-tracks {
+  from { stroke-dashoffset:1 }
+  to { stroke-dashoffset:0 }
+}
+
+.vista.film[data-hero-state] .snow {
+  backface-visibility:hidden;
+  animation:none !important;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .vista.film.settled[data-hero-state] .snow {
+    animation:yotei-settle 28s ease-out forwards !important;
+  }
+}
+@keyframes yotei-settle {
+  from { transform:scale(1) translate3d(0, 0, 0) }
+  to { transform:scale(1.045) translate3d(0, -.6%, 0) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .vista.film .hero-wipe { display:none }
+  .vista.film .film-open, .vista.film .hero-copy, .vista.film::after { transition:none }
+}

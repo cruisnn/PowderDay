@@ -1,0 +1,456 @@
+/* Lodge Board: alpine Town Square on the Love of Powder website. */
+
+#community,
+.lodge-board {
+  --lb-ink: #0d1e31;
+  --lb-slate: #475b70;
+  --lb-blue: #1496d4;
+  --lb-cyan: #5cc8f2;
+  --lb-glacier: #70d5c9;
+  --lb-snow: #f3f7fb;
+  --lb-frost: #e2eef7;
+  --lb-line: #d5e4f0;
+  --lb-white: #ffffff;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  color: var(--lb-ink);
+  background: var(--lb-snow);
+  padding: clamp(28px, 4vw, 72px) clamp(16px, 5.4vw, 112px);
+  font: 17px/1.45 "Hanken Grotesk", Arial, sans-serif;
+}
+
+#community *,
+.lodge-board * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.lodge-board .lb-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.lodge-board .lb-heading {
+  flex: 1 1 auto;
+  max-width: 68ch;
+}
+
+.lodge-board .lb-kicker {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--lb-blue);
+}
+
+.lodge-board .lb-title-main {
+  margin: 0 0 10px;
+  font-family: "Saira", "Arial Narrow", sans-serif;
+  font-stretch: 79%;
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  font-size: clamp(32px, 4vw, 56px);
+}
+
+.lodge-board .lb-lead,
+.lodge-board .lb-honest,
+.lodge-board .lb-hint,
+.lodge-board .lb-meta,
+.lodge-board .lb-empty,
+.lodge-board .lb-empty-replies {
+  color: var(--lb-slate);
+}
+
+.lodge-board .lb-lead {
+  margin: 0 0 10px;
+  max-width: 62ch;
+}
+
+.lodge-board .lb-honest {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.lodge-board .lb-status {
+  min-height: 1.4em;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.lodge-board .lb-status[data-kind="ok"] { color: #1f8a57; }
+.lodge-board .lb-status[data-kind="error"] { color: #9b2c2c; }
+
+.lodge-board .lb-primary,
+.lodge-board .lb-ghost,
+.lodge-board .lb-text,
+.lodge-board .lb-tab,
+.lodge-board .lb-sort-btn,
+.lodge-board .lb-vote,
+.lodge-board .lb-title,
+.lodge-board .lb-replies-btn {
+  font: inherit;
+  cursor: pointer;
+}
+
+.lodge-board .lb-primary {
+  flex: 0 0 auto;
+  background: var(--lb-ink);
+  color: var(--lb-white);
+  border: 0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lodge-board .lb-primary:hover { background: #16324d; }
+
+.lodge-board .lb-ghost,
+.lodge-board .lb-sort-btn,
+.lodge-board .lb-replies-btn {
+  background: var(--lb-white);
+  color: var(--lb-ink);
+  border: 1px solid var(--lb-line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-weight: 700;
+}
+
+.lodge-board .lb-ghost:hover,
+.lodge-board .lb-sort-btn:hover,
+.lodge-board .lb-replies-btn:hover,
+.lodge-board .lb-tab:hover {
+  border-color: var(--lb-blue);
+}
+
+.lodge-board .lb-text {
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lodge-board .lb-composer {
+  background: var(--lb-white);
+  border: 1px solid var(--lb-line);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.lodge-board .lb-composer-title,
+.lodge-board .lb-reply-title {
+  margin: 0;
+  font-family: "Saira", "Arial Narrow", sans-serif;
+  font-stretch: 79%;
+  font-size: 1.4rem;
+}
+
+.lodge-board .lb-field {
+  display: grid;
+  gap: 6px;
+}
+
+.lodge-board .lb-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.lodge-board .lb-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.lodge-board .lb-input,
+.lodge-board .lb-search {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid #b8c9d8;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--lb-ink);
+  background: var(--lb-white);
+}
+
+.lodge-board .lb-body {
+  resize: vertical;
+  min-height: 8rem;
+}
+
+.lodge-board .lb-actions,
+.lodge-board .lb-footer,
+.lodge-board .lb-tools,
+.lodge-board .lb-sort,
+.lodge-board .lb-card-foot,
+.lodge-board .lb-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.lodge-board .lb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.lodge-board .lb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--lb-white);
+  border: 1px solid var(--lb-line);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 700;
+  max-width: 100%;
+}
+
+.lodge-board .lb-tab.is-on,
+.lodge-board .lb-sort-btn.is-on {
+  background: var(--lb-ink);
+  color: var(--lb-white);
+  border-color: var(--lb-ink);
+}
+
+.lodge-board .lb-tab-label {
+  overflow-wrap: anywhere;
+}
+
+.lodge-board .lb-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--lb-frost);
+  color: var(--lb-ink);
+  font-size: 0.82rem;
+}
+
+.lodge-board .lb-tab.is-on .lb-tab-count {
+  background: #ffffff33;
+  color: var(--lb-white);
+}
+
+.lodge-board .lb-tools {
+  justify-content: space-between;
+  margin: 0 0 16px;
+}
+
+.lodge-board .lb-search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.lodge-board .lb-feed {
+  display: grid;
+  gap: 12px;
+}
+
+.lodge-board .lb-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  background: var(--lb-white);
+  border: 1px solid var(--lb-line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.lodge-board .lb-card.is-founder {
+  border-color: #9adfd6;
+  box-shadow: inset 3px 0 0 var(--lb-glacier);
+}
+
+.lodge-board .lb-card.is-pinned {
+  background: linear-gradient(180deg, #ffffff, #f7fbfe);
+}
+
+.lodge-board .lb-vote {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  min-width: 52px;
+  padding: 8px 6px;
+  border: 1px solid var(--lb-line);
+  border-radius: 10px;
+  background: var(--lb-snow);
+  color: var(--lb-ink);
+  font-weight: 700;
+}
+
+.lodge-board .lb-vote.is-on {
+  background: var(--lb-blue);
+  border-color: var(--lb-blue);
+  color: var(--lb-white);
+}
+
+.lodge-board .lb-vote-mark { font-size: 0.85rem; line-height: 1; }
+.lodge-board .lb-vote-count { font-size: 0.95rem; }
+
+.lodge-board .lb-card-main {
+  display: grid;
+  gap: 8px;
+}
+
+.lodge-board .lb-tag,
+.lodge-board .lb-role,
+.lodge-board .lb-pin,
+.lodge-board .lb-credit {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--lb-frost);
+  color: var(--lb-ink);
+}
+
+.lodge-board .lb-role.is-founder {
+  background: #d7f4f0;
+  color: #0d4f4a;
+}
+
+.lodge-board .lb-pin {
+  background: #fff4d6;
+}
+
+.lodge-board .lb-title {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: "Saira", "Arial Narrow", sans-serif;
+  font-stretch: 79%;
+  font-weight: 740;
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.lodge-board .lb-title:hover { color: #096799; }
+
+.lodge-board .lb-meta {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.lodge-board .lb-copy {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lodge-board .lb-preview {
+  color: #24384c;
+}
+
+.lodge-board .lb-replies {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--lb-line);
+}
+
+.lodge-board .lb-reply {
+  background: var(--lb-snow);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.lodge-board .lb-reply-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.lodge-board .lb-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--lb-line);
+}
+
+.lodge-board .lb-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.lodge-board a:focus-visible,
+.lodge-board button:focus-visible,
+.lodge-board input:focus-visible,
+.lodge-board select:focus-visible,
+.lodge-board textarea:focus-visible {
+  outline: 3px solid var(--lb-blue);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .lodge-board .lb-header {
+    flex-direction: column;
+  }
+
+  .lodge-board .lb-primary {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .lodge-board .lb-row {
+    grid-template-columns: 1fr;
+  }
+
+  .lodge-board .lb-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .lodge-board .lb-card {
+    grid-template-columns: 1fr;
+  }
+
+  .lodge-board .lb-vote {
+    grid-auto-flow: column;
+    justify-content: start;
+    width: max-content;
+    min-width: 0;
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 390px) {
+  #community,
+  .lodge-board {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .lodge-board .lb-tab {
+    width: 100%;
+    justify-content: space-between;
+    border-radius: 10px;
+  }
+}
