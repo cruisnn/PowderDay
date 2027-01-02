@@ -1,0 +1,528 @@
+/* Creators Hub: Fresh Powder White editorial chrome + Deep Hokkaido Night film theatre. */
+.creators-page {
+  width:min(74rem, 100%);
+  min-height:100%;
+  margin:0 auto;
+  padding:1.5rem clamp(1rem, 3vw, 2.4rem) 3rem;
+  color:#0b1017;
+  background:#f3f7fb;
+}
+
+.cr-top {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:1rem;
+  margin-bottom:1.35rem;
+}
+.cr-top-copy .lop-title {
+  font-size:clamp(2.1rem, 1.5rem + 2.4vw, 3.3rem);
+  margin:0 0 0.25rem;
+  color:#0b1017;
+}
+.cr-top-sub {
+  margin:0;
+  color:#475b70;
+  font-size:1.02rem;
+  max-width:56ch;
+}
+
+/* Roster Strip: Blaize Kelly + Open Creator Spot side by side. */
+.cr-roster {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:0.9rem;
+  margin-bottom:1.6rem;
+}
+.cr-roster-pill {
+  display:flex;
+  align-items:center;
+  gap:0.95rem;
+  min-height:76px;
+  padding:0.75rem 1rem;
+  border-radius:14px;
+  text-align:left;
+  background:#fff;
+  border:1.5px solid #d5e4f0;
+  color:#0b1017;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.cr-roster-pill:hover {
+  transform:translateY(-2px);
+  border-color:#1496d4;
+  box-shadow:0 12px 26px -14px rgba(13,30,49,.35);
+}
+.cr-roster-pill.is-active {
+  border-color:#1496d4;
+  box-shadow:inset 4px 0 0 #1496d4, 0 10px 24px -16px rgba(13,30,49,.32);
+}
+.cr-roster-open {
+  background:#fff;
+  border:1.5px dashed #1496d4;
+}
+.cr-roster-av {
+  width:54px;
+  height:54px;
+  border-radius:50%;
+  object-fit:cover;
+  flex:none;
+  border:2px solid #e2eef7;
+}
+.cr-roster-plus {
+  display:grid;
+  place-items:center;
+  width:54px;
+  height:54px;
+  border-radius:50%;
+  flex:none;
+  background:#e2eef7;
+  color:#0b1017;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-size:2rem;
+  font-weight:800;
+  line-height:1;
+}
+.cr-roster-meta {
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.cr-roster-tag {
+  font-size:0.72rem;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:#096799;
+}
+.cr-roster-meta strong {
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:80%;
+  font-size:1.3rem;
+  line-height:1.08;
+  color:#0b1017;
+}
+.cr-roster-loc {
+  font-size:0.86rem;
+  color:#475b70;
+}
+
+/* Blaize Kelly Dedicated Creator Section. */
+.cr-creator {
+  background:#fff;
+  border:1px solid #d5e4f0;
+  border-radius:18px;
+  padding:clamp(1.1rem, 2.6vw, 1.85rem);
+  margin-bottom:1.6rem;
+  box-shadow:0 18px 40px -28px rgba(13,30,49,.35);
+}
+
+.cr-profile {
+  display:grid;
+  grid-template-columns:minmax(240px, 44%) minmax(0, 1fr);
+  gap:clamp(1rem, 2.4vw, 2rem);
+  align-items:center;
+  margin-bottom:1.5rem;
+}
+.cr-profile-media {
+  position:relative;
+  border-radius:14px;
+  overflow:hidden;
+  aspect-ratio:16/10;
+  background:#0d1e31;
+}
+.cr-profile-action {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.cr-profile-face {
+  position:absolute;
+  left:12px;
+  bottom:12px;
+  width:68px;
+  height:68px;
+  border-radius:50%;
+  object-fit:cover;
+  border:3px solid #fff;
+  box-shadow:0 8px 20px rgba(11,16,23,.4);
+}
+.cr-kicker {
+  margin:0 0 0.35rem;
+  font-size:0.78rem;
+  font-weight:700;
+  letter-spacing:.11em;
+  text-transform:uppercase;
+  color:#475b70;
+}
+.cr-kicker--blue { color:#096799 }
+.cr-sec-title {
+  margin:0 0 0.55rem;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:78%;
+  font-weight:800;
+  font-size:clamp(1.9rem, 1.4rem + 1.8vw, 2.75rem);
+  line-height:1;
+  color:#0b1017;
+}
+.cr-sec-title:focus, .cr-open-title:focus { outline:none }
+.cr-bio {
+  margin:0 0 1rem;
+  color:#475b70;
+  line-height:1.58;
+  max-width:54ch;
+}
+.cr-links {
+  display:flex;
+  flex-wrap:wrap;
+  gap:0.65rem;
+}
+.cr-ext {
+  display:inline-flex;
+  align-items:center;
+  gap:0.45rem;
+  min-height:44px;
+  padding:0 1rem;
+  border-radius:999px;
+  background:#f3f7fb;
+  border:1.5px solid #c5d9ea;
+  color:#0b1017;
+  font-size:0.92rem;
+  font-weight:700;
+  transition:background-color .15s ease, border-color .15s ease;
+}
+.cr-ext:hover { background:#e2eef7; border-color:#0d1e31 }
+.cr-ext--yt { background:#0b1017; border-color:#0b1017; color:#fff }
+.cr-ext--yt:hover { background:#093654; border-color:#093654 }
+.cr-ext svg { width:16px; height:16px }
+
+/* Interactive 16:9 Cinema Theatre (Deep Hokkaido Night + Powder Spray Cyan). */
+.cr-theatre {
+  display:grid;
+  grid-template-columns:minmax(0, 1.55fr) minmax(250px, 1fr);
+  gap:1.25rem;
+  padding:clamp(0.9rem, 2vw, 1.35rem);
+  border-radius:16px;
+  background:#0d1e31;
+  color:#fff;
+  margin-bottom:1.4rem;
+}
+.cr-screen {
+  position:relative;
+  aspect-ratio:16/9;
+  border-radius:12px;
+  overflow:hidden;
+  background:#0b1017;
+}
+.cr-screen iframe {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border:none;
+}
+.cr-screen-blank {
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:#5cc8f2;
+  opacity:.35;
+}
+.cr-screen-img {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.cr-play {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:0.65rem;
+  width:100%;
+  height:100%;
+  background:linear-gradient(180deg, rgba(11,16,23,.15), rgba(11,16,23,.55));
+  color:#fff;
+}
+.cr-play-ring {
+  display:grid;
+  place-items:center;
+  width:68px;
+  height:68px;
+  border-radius:50%;
+  background:#1496d4;
+  color:#0b1017;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+  transition:transform .18s ease, background-color .18s ease;
+}
+.cr-play:hover .cr-play-ring { transform:scale(1.07); background:#5cc8f2 }
+.cr-play-ring svg { width:28px; height:28px }
+.cr-play-label {
+  padding:5px 12px;
+  border-radius:999px;
+  background:rgba(11,16,23,.82);
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-weight:700;
+  font-size:0.88rem;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+
+.cr-bill {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:0.65rem;
+}
+.cr-badge {
+  align-self:flex-start;
+  padding:4px 10px;
+  border-radius:999px;
+  background:rgba(92,200,242,.16);
+  border:1px solid rgba(92,200,242,.5);
+  color:#5cc8f2;
+  font-size:0.75rem;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+}
+.cr-film-title {
+  margin:0;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:80%;
+  font-weight:800;
+  font-size:clamp(1.35rem, 1.1rem + 1vw, 1.9rem);
+  line-height:1.1;
+  color:#fff;
+}
+.cr-facts {
+  display:flex;
+  flex-wrap:wrap;
+  gap:1.25rem;
+  margin:0;
+}
+.cr-facts div { display:flex; flex-direction:column; gap:2px }
+.cr-facts dt { font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.09em; color:#9ec5e3 }
+.cr-facts dd { margin:0; font-size:0.98rem; font-weight:600; color:#fff }
+.cr-credit { margin:0; font-size:0.92rem; color:#e2eef7; font-weight:600 }
+.cr-film-actions { display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.25rem }
+.cr-yt-link {
+  display:inline-flex;
+  align-items:center;
+  gap:0.45rem;
+  min-height:44px;
+  padding:0 1rem;
+  border-radius:999px;
+  background:#1496d4;
+  color:#0b1017;
+  font-size:0.92rem;
+  font-weight:700;
+  transition:background-color .16s ease;
+}
+.cr-yt-link:hover { background:#5cc8f2 }
+.cr-yt-link svg { width:16px; height:16px }
+
+/* Film Filter Row & Clean Grid Deck. */
+.cr-library-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:0.85rem;
+  margin-bottom:0.95rem;
+}
+.cr-library-title {
+  margin:0;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:80%;
+  font-size:1.35rem;
+  color:#0b1017;
+}
+.cr-filters {
+  display:flex;
+  flex-wrap:wrap;
+  gap:0.45rem;
+}
+.cr-filter {
+  display:inline-flex;
+  align-items:center;
+  gap:0.45rem;
+  min-height:44px;
+  padding:0 0.95rem;
+  border-radius:999px;
+  background:#f3f7fb;
+  border:1px solid #c5d9ea;
+  color:#0b1017;
+  font-size:0.88rem;
+  font-weight:700;
+  transition:background-color .15s ease, border-color .15s ease;
+}
+.cr-filter[aria-pressed="true"] {
+  background:#0b1017;
+  border-color:#0b1017;
+  color:#fff;
+}
+.cr-filter-count {
+  font-size:0.78rem;
+  opacity:.78;
+}
+
+.cr-deck {
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  gap:0.85rem;
+}
+.cr-card {
+  display:flex;
+  flex-direction:column;
+  text-align:left;
+  border-radius:12px;
+  overflow:hidden;
+  background:#f3f7fb;
+  border:1.5px solid #d5e4f0;
+  color:#0b1017;
+  transition:transform .16s ease, border-color .16s ease;
+}
+.cr-card:hover { transform:translateY(-2px); border-color:#1496d4 }
+.cr-card.is-up { border-color:#1496d4; background:#e2eef7 }
+.cr-card-pic {
+  position:relative;
+  display:block;
+  aspect-ratio:16/9;
+  background:#0d1e31;
+  overflow:hidden;
+}
+.cr-card-pic img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.cr-card-len {
+  position:absolute;
+  right:7px;
+  bottom:7px;
+  padding:2px 7px;
+  border-radius:6px;
+  background:rgba(11,16,23,.85);
+  color:#fff;
+  font-size:0.74rem;
+  font-weight:700;
+}
+.cr-card-body {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  padding:0.65rem 0.75rem 0.75rem;
+}
+.cr-card-title {
+  font-weight:700;
+  font-size:0.88rem;
+  line-height:1.28;
+  color:#0b1017;
+}
+.cr-card-where {
+  font-size:0.78rem;
+  color:#475b70;
+}
+
+/* Open Creator Callout Banner ("Want your own section in Love of Powder?"). */
+.cr-open-call {
+  background:#fff;
+  border:2px solid #1496d4;
+  border-radius:18px;
+  padding:clamp(1.25rem, 3vw, 2.2rem);
+  box-shadow:0 18px 42px -28px rgba(20,150,212,.4);
+}
+.cr-open-title {
+  margin:0 0 0.55rem;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:77%;
+  font-weight:800;
+  font-size:clamp(1.8rem, 1.3rem + 2vw, 2.8rem);
+  line-height:1.02;
+  color:#0b1017;
+}
+.cr-open-lead {
+  margin:0 0 1.25rem;
+  max-width:64ch;
+  color:#475b70;
+  font-size:1.02rem;
+  line-height:1.58;
+}
+.cr-pillars {
+  list-style:none;
+  margin:0 0 1.4rem;
+  padding:0;
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:0.9rem;
+}
+.cr-pillar {
+  padding:1rem 1.05rem;
+  border-radius:12px;
+  background:#f3f7fb;
+  border:1px solid #d5e4f0;
+}
+.cr-pillar strong {
+  display:block;
+  margin-bottom:0.35rem;
+  font-family:"Saira","Arial Narrow",sans-serif;
+  font-stretch:80%;
+  font-size:1.18rem;
+  color:#0b1017;
+}
+.cr-pillar p {
+  margin:0;
+  font-size:0.92rem;
+  line-height:1.5;
+  color:#475b70;
+}
+.cr-open-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:0.75rem;
+}
+.cr-cta-primary, .cr-cta-secondary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:0.45rem;
+  min-height:46px;
+  padding:0 1.3rem;
+  border-radius:999px;
+  font-size:0.98rem;
+  font-weight:700;
+  transition:background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+/* Brand Rule 1: Glacier Bluebird button carries Obsidian Peak text. */
+.cr-cta-primary {
+  background:#1496d4;
+  color:#0b1017;
+  border:1.5px solid #1496d4;
+}
+.cr-cta-primary:hover { background:#35aee6; border-color:#35aee6; transform:translateY(-1px) }
+.cr-cta-secondary {
+  background:#fff;
+  color:#0b1017;
+  border:1.5px solid #0b1017;
+}
+.cr-cta-secondary:hover { background:#e2eef7 }
+.cr-cta-secondary svg { width:16px; height:16px }
+
+@media (max-width: 900px) {
+  .cr-theatre { grid-template-columns:1fr }
+  .cr-deck { grid-template-columns:repeat(2, minmax(0, 1fr)) }
+  .cr-pillars { grid-template-columns:1fr }
+}
+@media (max-width: 680px) {
+  .cr-roster, .cr-profile { grid-template-columns:1fr }
+  .cr-deck { grid-template-columns:1fr }
+  .cr-profile-face { width:56px; height:56px }
+}

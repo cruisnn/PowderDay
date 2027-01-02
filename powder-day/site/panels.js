@@ -1,50 +1,13 @@
-// Only the DOM views are shared with Powder Day. Nothing here imports the game.
+// Website section loader. Shares only read-only UI views with Powder Day; never imports the game.
 import * as content from "../../shared/content.js";
 import * as safety from "../../shared/safety.js";
 import { createSave } from "../../shared/save.js";
-import { h } from "../ui/parts/dom.js";
-import { openSheet, closeButton, firstHeading } from "../ui/parts/sheet.js";
+import { openSheet } from "../ui/parts/sheet.js";
 import { storyPanel } from "../ui/views/story.js";
-import { filmsPanel } from "../ui/views/films.js";
 import { boardPanel } from "../ui/views/board.js";
 import { trainingPanel } from "../ui/views/training.js";
 import { sillPanel } from "../ui/views/sill.js";
-import { mountCommunityForum } from "./community.js";
-
-// Nothing is for sale, so this stays one plain card.
-function merchPanel(ctx) {
-  const merch = ctx.content.MERCH, view = { label: "Merch" };
-  view.el = h("div.merch", null,
-    h("header.panel-top", null,
-      firstHeading("h2", "lop-title", "Merch"),
-      closeButton(() => view.close())),
-    h("section.merch-card", null,
-      h("img", { src: ctx.asset("brand/wordmark.svg"), alt: "Love of Powder", width: 1988, height: 361 }),
-      h("h3", null, merch.title),
-      h("p", null, merch.lead)),
-    h("p.merch-note", null, merch.teesLabel + " ", merch.tees.map(([name], i) => [i ? ", " : "", h("b", null, name)]), "."));
-  return view;
-}
-
-function communityPanel(ctx) {
-  const view = { label: "Community Town Square" };
-  const host = h("div.community-panel-host");
-  const forum = mountCommunityForum(host, {
-    content: ctx.content,
-    save: ctx.save,
-    onOpenPanel: name => {
-      view.close?.(true, "switch");
-      ctx.open(name);
-    }
-  });
-  view.el = h("div.community-sheet", null,
-    h("header.panel-top.community-sheet-top", null,
-      firstHeading("h2", "lop-title", "Community Town Square"),
-      closeButton(() => view.close())),
-    host);
-  view.destroy = () => forum?.destroy?.();
-  return view;
-}
+import { creatorsPanel } from "./creators.js";
 
 const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new Promise((resolve, reject) => {
   const link = document.createElement("link");
@@ -53,7 +16,7 @@ const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new P
   link.onload = resolve;
   link.onerror = reject;
   document.head.append(link);
-}))).then(() => Promise.all(["site/trophies.css", "site/community.css", "site/home.css"].map(href => new Promise((resolve) => {
+}))).then(() => Promise.all(["site/trophies.css", "site/creators.css"].map(href => new Promise((resolve) => {
   const skin = document.createElement("link");
   skin.rel = "stylesheet";
   skin.href = href;
@@ -62,34 +25,73 @@ const styles = Promise.all(["tokens", "ui", "panels", "lodge"].map(name => new P
   document.head.append(skin);
 }))));
 
+// Creators replaces Films on the website; "lodge" aliases to Creators so Our Story's film CTA opens Blaize's section.
 const views = {
-  lodge: filmsPanel,
+  creators: creatorsPanel,
+  lodge: creatorsPanel,
   story: storyPanel,
   shelf: sillPanel,
   board: boardPanel,
-  training: trainingPanel,
-  merch: merchPanel,
-  community: communityPanel
+  training: trainingPanel
 };
+
 const stack = new Map();
+let rootOpener = null;
+
+function announce(message) {
+  const activeDialog = document.querySelector("#panels dialog[open]");
+  let live = activeDialog?.querySelector(".panel-live");
+  if (activeDialog && !live) {
+    live = document.createElement("div");
+    live.className = "lop-sr panel-live";
+    live.setAttribute("role", "status");
+    activeDialog.append(live);
+  }
+  if (live) live.textContent = message;
+  const globalStatus = document.querySelector("#status");
+  if (globalStatus) globalStatus.textContent = message;
+}
+
 const ctx = {
-  root: document.querySelector("#panels"), content, safety, save: createSave(), flags: {}, open, site: true,
+  root: document.querySelector("#panels"),
+  content,
+  safety,
+  save: createSave(),
+  flags: {},
+  open,
+  site: true,
   asset: path => new URL("../../assets/" + path, import.meta.url).href,
   glasses: path => new URL("../assets/glasses/" + path, import.meta.url).href,
-  say: message => { document.querySelector("#status").textContent = message; },
+  say: announce,
   calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches
 };
+
 export function bindSave(sharedSave) {
   if (sharedSave) ctx.save = sharedSave;
 }
+
 export async function open(name, props = {}) {
   await styles;
-  if (stack.has(name)) return;
-  const view = views[name](ctx, props);
+  const key = name === "lodge" ? "creators" : name;
+  if (!views[key] || stack.has(key)) return;
+  if (!stack.size) {
+    rootOpener = props.opener || (document.activeElement?.isConnected ? document.activeElement : null);
+  }
+  const view = views[key](ctx, props);
   const sheet = openSheet(ctx.root, {
-    name, label: view.label, view, calm: ctx.calm,
-    onClosed: () => stack.delete(name)
+    name: key,
+    label: view.label,
+    view,
+    calm: ctx.calm,
+    onClosed: (reason) => {
+      stack.delete(key);
+      if (reason !== "switch" && !stack.size) {
+        const target = rootOpener?.isConnected ? rootOpener : document.querySelector("#hub-title");
+        rootOpener = null;
+        target?.focus?.({ preventScroll: true });
+      }
+    }
   });
   view.close = (now, reason) => sheet.close(now, reason);
-  stack.set(name, sheet);
+  stack.set(key, sheet);
 }
