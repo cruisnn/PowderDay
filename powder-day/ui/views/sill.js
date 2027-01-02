@@ -320,7 +320,7 @@ export function sillPanel(ctx, props = {}) {
   view.el = h("div.trophy-cabinet", null,
     h("header.trophy-head", null,
       h("div", null, h("p.trophy-kicker", null, "Love of Powder"), firstHeading("h2", "trophy-title", T.ask),
-        h("p.trophy-note", null, "Our family brings home a shot glass from every ski trip. Mark the mountains you’ve skied across " + content.RESORTS.length + " resorts, or add your own. Save your memories and make a Love of Powder card to share.")),
+        h("p.trophy-note", null, "One shot glass for every ski trip. Explore " + content.RESORTS.length + " resorts or add your own.")),
       h("div.trophy-total", null, h("p", null, tally, " stamped"), progress),
       closeButton(() => view.close?.(), "Close"),
       h("div.trophy-actions", null, addButton, cardButton, copy)),

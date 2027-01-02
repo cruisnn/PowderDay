@@ -39,8 +39,7 @@ function communityPanel(ctx) {
   });
   view.el = h("div.community-sheet", null,
     h("header.panel-top.community-sheet-top", null,
-      h("img", { src: ctx.asset("brand/icon-512.png"), alt: "", width: 52, height: 52 }),
-      firstHeading("h2", "lop-title", "Town Square"),
+      firstHeading("h2", "lop-title", "Community Town Square"),
       closeButton(() => view.close())),
     host);
   view.destroy = () => forum?.destroy?.();

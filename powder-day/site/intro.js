@@ -1,5 +1,5 @@
 import { createFlight } from "./flight.js";
-import { clamp, CUT, DURATION, ease, frameAt } from "./sequence.js";
+import { clamp, DURATION, frameAt } from "./sequence.js";
 
 // A playing video advances normally. When scrubbing, keep just the latest seek
 // queued behind a decode, including the final frame after scrolling stops.
@@ -8,13 +8,13 @@ function media(video, src) {
   function seek() {
     if (!pending || playing || !video.readyState || video.seeking) return;
     pending = false;
-    if (Math.abs(video.currentTime - goal) > 0.001) video.currentTime = goal;
+    if (Math.abs(video.currentTime - goal) > 0.017) video.currentTime = goal;
   }
   video.onloadedmetadata = video.onseeked = seek;
-  video.onloadeddata = seek;
+  video.onloadeddata = () => video.classList.add("ready");
   function pause() {
     pending = playing = false;
-    if (!video.paused) video.pause();
+    video.pause();
   }
   function show(time, auto) {
     goal = time;
@@ -29,11 +29,10 @@ function media(video, src) {
       seek();
     } else if (!playing) {
       playing = true;
-      pending = false;
       lastSync = -1;
       if (video.readyState) video.currentTime = time;
       video.play().catch(() => { /* The still stays visible when autoplay is blocked. */ });
-    } else if (Math.abs(time - video.currentTime) > 0.075 && time - lastSync > 0.7 && video.readyState >= 3 && !video.seeking) {
+    } else if (time - video.currentTime > 0.18 && time - lastSync > 0.7 && video.readyState >= 3 && !video.seeking) {
       // Recover after buffering, without starting a seek loop on slow decoders.
       lastSync = time;
       video.currentTime = time;
@@ -42,6 +41,7 @@ function media(video, src) {
   function clear() {
     pause();
     if (!video.hasAttribute("src")) return;
+    video.classList.remove("ready");
     video.removeAttribute("src");
     video.load();
   }
@@ -51,63 +51,60 @@ function media(video, src) {
 export function initIntro(stage) {
   const $ = selector => stage.querySelector(selector);
   const home = $(".home"), flight = $(".flight"), film = $(".film-open");
-  const opener = $(".turn"), vista = $(".vista"), skip = $("#skip"), scene = $("#scene");
+  const marks = stage.querySelectorAll(".wordmark");
+  const wings = stage.querySelectorAll(".wing"), skip = $("#skip"), scene = $("#scene");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const turn = media(film, "site/utsuroi.mp4");
-  const grid = $(".turn-media"), badge = $(".vista-mark");
-  let gallery, reels = [], request, last, started, waitingForFilm, t = 0, target = 0;
+  let gallery, reel, active, request, last, started, t = 0, target = 0;
   const range = () => stage.scrollHeight - stage.clientHeight;
   const auto = () => stage.dataset.mode === "auto";
 
   function render(position) {
     t = position;
     const f = frameAt(t), homeNow = f.phase === "home";
-    if (f.s >= 1 && f.s < 12.28 && !gallery) {
+    const inFlight = ["opening", "montage", "closing"].includes(f.phase);
+    if ((inFlight || f.phase === "wordmark") && !gallery) {
       gallery = createFlight(flight);
-      reels = gallery.tracks.map(({ film, src }) => media(film, src));
-      // Decode the three first frames behind the opening turn.
-      for (const track of reels) track.show(0, false);
+      reel = media(gallery.cut, "site/community-cut.mp4");
     }
-    if (stage.dataset.intro !== f.phase) stage.dataset.intro = f.phase;
+    const next = f.phase === "film" ? turn : inFlight ? reel : null;
+    if (next !== active) {
+      active?.pause();
+      active = next;
+    }
+    if (stage.dataset.intro !== f.phase) {
+      stage.dataset.intro = f.phase;
+      flight.hidden = !inFlight;
+    }
     // Tiny trackpad nudges should never leave an apparently usable home inert.
-    const usable = homeNow || (!auto() && f.home > 0);
+    const usable = homeNow || (!auto() && f.home > 0.82);
     if (home.inert === usable) {
       home.inert = !usable;
       skip.hidden = usable;
     }
-    const hold = f.s >= CUT || f.pull > 0.3;
-    if (opener.hidden !== (f.exit === 1)) opener.hidden = f.exit === 1;
-    if (!opener.hidden) {
-      const time = Math.min(f.s, CUT);
-      turn.show(time, auto() && !hold);
-      const pan = time < 1.8 ? 62 - 31 * (1 - Math.cos(Math.PI * time / 1.8)) / 2
-        : 31 + 28 * (1 - Math.cos(Math.PI * (time - 1.8) / 1.65)) / 2;
-      const focus = pan + (45.5 - pan) * f.pull;
-      grid.style.setProperty("--pan", `calc(${focus}cqw - ${focus}%)`);
-      grid.classList.toggle("held", hold);
-      grid.style.setProperty("--pull", f.pull);
-      opener.style.opacity = 1 - ease(f.exit, 0.35, 1);
-      opener.style.transform = `translate3d(calc(var(--depart-x) * ${f.pull} - ${64 * f.exit}cqw),calc(var(--depart-y) * ${f.pull}),calc(var(--depart-z) * ${f.pull} + ${440 * f.exit}px)) rotateY(${10 * f.pull}deg) rotateX(${-4 * f.pull}deg)`;
-    } else turn.pause();
-
-    for (const track of reels) {
-      if (f.s >= CUT && f.s < 12.08) track.show(f.reel, auto() && f.reel < 8.76);
-      else track.pause();
+    if (next) next.show(next === turn ? f.s : f.reel, auto());
+    if (f.phase === "film") {
+      film.style.opacity = f.film;
+      // Follow Blaize across the landscape shot when a phone crops the sides.
+      const pan = f.s < 1.8 ? 62 - 31 * (1 - Math.cos(Math.PI * f.s / 1.8)) / 2
+        : 31 + 28 * (1 - Math.cos(Math.PI * (f.s - 1.8) / 1.65)) / 2;
+      film.style.setProperty("--pan", `calc(${pan}cqw - ${pan}%)`);
     }
-    gallery?.render(f);
-
-    if (vista.hidden !== !f.mountain) vista.hidden = !f.mountain;
-    if (!vista.hidden) {
-      const closed = 1 - f.expand;
-      vista.style.setProperty("--closed", closed);
-      vista.style.opacity = ease(f.s, 11.45, 12.08);
-      vista.style.transform = f.mountain === 1 ? "none" : `translate3d(0,0,${-620 * (1 - f.mountain)}px)`;
-      badge.style.transform = `translate(-50%,calc(-50% - ${f.expand * 20}cqh))`;
-      badge.style.opacity = 1 - ease(f.expand, 0.1, 0.88);
+    if (f.phase !== "montage" && !homeNow) {
+      for (const mark of marks) {
+        mark.style.opacity = f.ink;
+        mark.style.transform = `translate(-50%,-50%) scale(${0.965 + 0.035 * f.ink})`;
+      }
     }
-    skip.style.opacity = clamp((13.15 - f.s) / 0.22);
-    skip.style.pointerEvents = f.home > 0 ? "none" : "";
-    home.style.setProperty("--arrival", f.home);
+    if (f.phase !== "montage") {
+      wings[0].style.transform = `translate3d(${-50 * f.split}%,0,0)`;
+      wings[1].style.transform = `translate3d(${54 * f.split}%,0,0)`;
+    }
+    if (inFlight) gallery.render(f.reel);
+    skip.style.opacity = 1 - f.home;
+    if (homeNow || f.phase === "reveal" || f.phase === "lock") {
+      home.style.setProperty("--arrival", clamp((f.home - 0.45) / 0.55));
+    }
   }
 
   function land(focus = false) {
@@ -121,32 +118,26 @@ export function initIntro(stage) {
     if (focus) $("#hub-title").focus({ preventScroll: true });
     if (motion.matches) {
       turn.clear();
-      for (const track of reels) track.clear();
+      reel?.clear();
     }
   }
-
-  // A queued animation timestamp can predate the first decoded frame by a
-  // second on a cold launch. Sample both clocks together at playback start.
-  film.addEventListener("playing", () => {
-    if (!auto() || !waitingForFilm) return;
-    started = performance.now() - film.currentTime * 1000;
-    waitingForFilm = false;
-  });
 
   function tick(now) {
     request = 0;
     if (auto()) {
-      if (waitingForFilm) {
-        if (!film.error && now - started < 3000) {
-          request = requestAnimationFrame(tick);
-          return;
+      // Honour the actual powder frame. A failed or stalled film cannot trap the visitor.
+      const elapsed = (now - started) / 1000;
+      if (stage.dataset.intro === "film") {
+        if (film.currentTime < 3.45 && !film.error && elapsed - film.currentTime < 3) {
+          render(film.currentTime / DURATION);
+        } else {
+          started = now - 3450;
+          render(3.45 / DURATION);
         }
-        started = now - CUT * 1000;
-        waitingForFilm = false;
+      } else {
+        if (elapsed >= DURATION) return land(document.activeElement === skip);
+        render(elapsed / DURATION);
       }
-      const elapsed = Math.max(0, now - started) / 1000;
-      if (elapsed >= DURATION) return land(document.activeElement === skip);
-      render(elapsed / DURATION);
     } else {
       const weight = 1 - Math.exp(-Math.max(1, now - last) / 65);
       const position = t + (target - t) * weight;
@@ -160,8 +151,7 @@ export function initIntro(stage) {
   function pause() {
     cancelAnimationFrame(request);
     request = 0;
-    turn.pause();
-    for (const track of reels) track.pause();
+    active?.pause();
     if (auto()) {
       stage.dataset.mode = "explore";
       stage.tabIndex = 0;
@@ -178,12 +168,7 @@ export function initIntro(stage) {
     stage.tabIndex = -1;
     stage.scrollTop = 0;
     film.poster = "site/utsuroi.jpg";
-    // Prepare the hidden photograph and the home artwork before the camera reaches them.
-    for (const image of stage.querySelectorAll(".flight img, .home img")) {
-      image.decode().catch(() => { /* Normal rendering can still use a later load. */ });
-    }
     skip.textContent = "Skip Intro";
-    waitingForFilm = true;
     started = performance.now();
     render(0);
     request = requestAnimationFrame(tick);
@@ -228,12 +213,6 @@ export function initIntro(stage) {
   });
   motion.addEventListener("change", () => land());
   if (motion.matches || navigator.connection?.saveData || location.hash === "#hub") land();
-  else {
-    // Get the poster and the static UI through their first paint before starting
-    // the camera. Loading the muted opener can overlap that work.
-    film.poster = "site/utsuroi.jpg";
-    turn.show(0, false);
-    request = requestAnimationFrame(() => { request = requestAnimationFrame(play); });
-  }
+  else play();
   return { pause };
 }

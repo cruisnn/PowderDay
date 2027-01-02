@@ -24,24 +24,6 @@
 <body>
 <main class="stage" id="stage" aria-label="Love of Powder. Scroll up from home to explore the intro." data-intro="film" data-mode="auto" tabindex="-1">
   <div class="canvas">
-    <div class="flight" aria-hidden="true">
-      <div class="space">
-        <div class="vista" hidden>
-          <img class="snow" src="site/utsuroi-snow.jpg" fetchpriority="low" decoding="async" alt="">
-          <div class="vista-mark"><img src="../assets/brand/wordmark.svg" alt="" width="1988" height="361"></div>
-        </div>
-        <div class="turn" aria-hidden="true">
-          <div class="turn-media">
-            <div class="turn-frame">
-              <video class="film-open" muted playsinline disablepictureinpicture preload="none" tabindex="-1"></video>
-              <img class="film-hold" src="site/utsuroi-hold.webp" alt="">
-            </div>
-            <img class="film-popout" src="site/utsuroi-popout.webp" alt="">
-          </div>
-        </div>
-      </div>
-      <div class="reactions" aria-hidden="true" hidden></div>
-    </div>
     <div class="home" inert>
       <header class="mast">
         <a href="#hub" class="brand"><img src="../assets/brand/wordmark.svg" alt="Love of Powder" width="1988" height="361"></a>
@@ -56,16 +38,17 @@
         <a class="play" href="play.html">Powder Day</a>
       </header>
       <section id="hub" aria-labelledby="hub-title">
+        <img class="snow" src="site/utsuroi-snow.jpg" fetchpriority="low" decoding="async" alt="Mount Yotei rising over snow-covered Hokkaido">
         <div class="shade"></div>
         <div class="hero-copy">
           <p class="locale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>Mount Yotei, Japan</p>
           <h1 id="hub-title" tabindex="-1">Love of Powder</h1>
-          <p class="hero-sub">Years of deep snow, funny bails and new friends in the comments. We've upgraded. Welcome to the mountain.</p>
+          <p class="hero-sub">We've spent years in the comments sharing deep snow and laughing at our bails. We've upgraded. Welcome to the mountain.</p>
           <div class="hero-socials" id="hero-socials" role="group" aria-label="Official Love of Powder channels"></div>
         </div>
         <div class="hub-deck" id="hub-deck" role="group" aria-label="Places to go"></div>
         <div class="takes">
-          <span class="scrub-hint">Scroll back to explore</span>
+          <span class="hint">Scroll back to explore</span>
           <button type="button" id="replay">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M4 9a9 9 0 1 1 0 7"/></svg>Replay Intro
           </button>
@@ -75,6 +58,15 @@
         </div>
       </section>
     </div>
+    <div class="flight" hidden>
+      <div class="space"></div>
+      <div class="reactions" aria-hidden="true"></div>
+    </div>
+    <div class="curtains" aria-hidden="true">
+      <div class="wing"><img class="wordmark" src="../assets/brand/wordmark.svg" alt="" width="1988" height="361"></div>
+      <div class="wing"><img class="wordmark" src="../assets/brand/wordmark.svg" alt="" width="1988" height="361"></div>
+    </div>
+    <video class="film-open" muted playsinline disablepictureinpicture preload="none" aria-hidden="true" tabindex="-1"></video>
     <button type="button" id="skip">Skip Intro</button>
   </div>
 </main>
