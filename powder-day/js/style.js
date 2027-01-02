@@ -5,10 +5,13 @@ import { changedGrind, landedMove } from "./names.js";
 export { airName, slideName, butterName, nameOf, grabName, GRABS, TWEAKS } from "./names.js";
 
 // the harder ways across the steel: what each adds to the score, and to the marks out of 20 the judges give on the course
-const PRESSED = { lipslide: [140, 2], blunt: [280, 3], noseblunt: [320, 4] };
+const PRESSED = {
+  nosepress: [140, 2], tailpress: [140, 2], noseslide: [210, 3], tailslide: [210, 3],
+  nosebutter: [340, 4], tailbutter: [340, 4], lipslide: [140, 2], blunt: [280, 3], noseblunt: [320, 4]
+};
 // [style points, judge marks]. Rotation, grab time and flips already earn
 // their own points. A second grind gets one bonus plus the harder stance.
-const SPECIAL = { Air: [100, 1], Knuckle: [160, 2] };
+const SPECIAL = { Air: [100, 1] };
 // A sideways start can finish a 270 facing either way. Count the exit
 // from the grind, not from the skier's heading before mounting the rail.
 const spinDegrees = t => t.out && t.turned >= 180 ? t.turned : Math.abs(t.half || 0) * 180;
@@ -33,14 +36,14 @@ export function worth(t) {
   if (t.nollie) p += n || f || t.grab ? 140 : 40;      // a hop off the nose with nothing in it is not worth farming
   if (t.alt) p += 110;
   if (t.shifty) p += 120;
-  if (t.out && t.turned >= 180) p += 160;
+  if (t.out && t.turned >= 180) p += t.exitWay === "Pretzel" ? 240 : 160;
   return Math.round(p * (t.clean ? 1.2 : 0.7) / 10) * 10;
 }
 // What park.js's judges do not know about yet: the marks for how it was done, on top of what they give for what it was. A section is still out of 20
 export function flair(t) {
   if (t.fell || !t.section) return 0;
   if (t.kind === "slide") return technique(t, 1) * clamp(t.part / 0.8, 0, 1);
-  return (technique(t, 1) + (t.nollie ? 2 : 0) + (t.alt ? 1 : 0) + (t.out && t.turned >= 180 ? 2 : 0)) * (t.clean ? 1 : 0.5);
+  return (technique(t, 1) + (t.nollie ? 2 : 0) + (t.alt ? 1 : 0) + (t.out && t.turned >= 180 ? (t.exitWay === "Pretzel" ? 3 : 2) : 0)) * (t.clean ? 1 : 0.5);
 }
 export const SMALL = { near: 120, tight: 320, flags: 80, slash: 90, letter: 300, carve: 20 };
 export const HOLD = 4.2;       // seconds on the snow before a string of tricks is banked

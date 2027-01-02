@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp } from "./land.js";
 import { hook } from "./atmos.js";
 import { board, line, pair } from "./assets.js";
-import { PARK, CORRAL, DROP, JIBS, JUMPS, SPINE, steelTop, SECTIONS, STAGE, WORDS, parkX, lineX } from "./park.js";
+import { PARK, CORRAL, DROP, STEEL, BANKS, JUMPS, SPINE, steelTop, SECTIONS, STAGE, WORDS, parkX, lineX } from "./park.js";
 import { PIPE } from "./pipe.js";
 import { LINES, routeX } from "./lines.js";
 import { rightLimit } from "./course.js";
@@ -125,7 +125,7 @@ export function course(ctx) {
     const M = maker(O);
 
     // ---------- the steel ----------
-    for (const j of JIBS) {
+    for (const j of STEEL) {
       const route = LINES.find(l => l.id === j.track).color;
       const n = Math.max(2, Math.round(j.len / 0.25)), P = [];
       for (let i = 0; i <= n; i++) { const s = j.len * i / n, x = lineX(j, j.z + s), g = G(x, j.z + s); P.push([x, g + steelTop(j, j.z + s), j.z + s, g]); }
@@ -133,9 +133,55 @@ export function course(ctx) {
       const K = [0];
       for (let i = 1; i < n; i++) if (j.bow && i % 4 === 0 || Math.abs((P[i + 1][1] - P[i][1]) - (P[i][1] - P[i - 1][1])) > 2e-3) K.push(i);
       K.push(n);
+      if (j.kind === "culvert") {
+        // The top of each rib is the same ridge the binding slides on.
+        const centre = (p,dy=0) => [p[0],p[1]-1.45+dy,p[2]];
+        for (let i=0; i<n; i+=2) {
+          const a=P[i], b=P[Math.min(i+2,n)];
+          M.tube("steel",centre(a),centre(b),1.39,C.slate,32);
+          M.tube("steel",centre(a),centre(P[i+1]),1.45,C.alu,32);
+        }
+        for(const i of [0,n]) {
+          const end = centre(P[i]), out = [...end]; out[2] += i ? .15 : -.15;
+          M.tube("paint",end,out,1.45,route,32);
+          M.tube("paint",centre(P[i? n-5 : 5]),centre(P[i?n-4:4]),1.36,C.ink,32,false);
+        }
+        continue;
+      }
+      if (j.kind === "cannon" || j.kind === "polejam") {
+        const body = j.kind === "cannon", rad = j.radius;
+        const end = i => [P[i][0], P[i][1]-rad, P[i][2]];
+        const a=end(0), b=end(n);
+        M.tube("paint",a,b,rad,body?C.night:route,24);
+        const at = t => a.map((v,i)=>lerp(v,b[i],t));
+        for (const t of [.02,.14,.81,.96]) M.tube("paint",at(t),at(t+.035),rad+.045,body ? C.blue : C.cyan,24,false);
+        M.tube("paint",at(.993),b,rad-.02,C.ink,24,false);
+        if (!body) {
+          M.tube("paint",at(-.46),a,rad,route,18,false);
+          M.truss([a[0],G(a[0],a[2])-.16,a[2]],at(.09),.23,C.slate);
+        }
+        if(body) for(const t of [.15,.53,.76]) {
+          const q=at(t), y=G(q[0],q[2]);
+          for(const sign of [-1,1]) {
+            const foot=[q[0]+sign*.87,y-.15,q[2]];
+            M.truss(foot,[q[0],q[1]-.21,q[2]],.19,C.slate,.022);
+            M.slab("paint",foot[0],y,foot[2],.62,.22,.69,0,route);
+          }
+        }
+        continue;
+      }
+      if(j.tier) for(let i=0;i<=n;i+=8) {
+        const [x,y,z,g]=P[i];
+        for(const side of [-1,1]) M.bar("paint",[x+side*.58,g-.08,z],[x,y-.1,z],.1,.1,"#ec8d23");
+      }
       if (j.stairs) {
         // Horizontal treads with exposed downhill risers. Shear the sides
         // along the rail so both stair flights fit their angled hubbas.
+        // A high-contrast end plate keeps the narrow centre bar visible
+        // between the ledges when the approach is directly head-on.
+        const [x0,y0,z0] = P[0];
+        M.slab("paint",x0,y0-.37,z0,.31,.58,.12,Math.atan(j.m),C.night);
+        for (const d of [.21,.35]) M.slab("paint",x0,y0-d,z0-.065,.3,.073,.018,Math.atan(j.m),"#ff7819");
         const dz = j.len / j.stairs, w = 3.35;
         for (let k = 0; k < j.stairs; k++) {
           const z = j.z + k * dz, x = lineX(j, z), x1 = lineX(j, z + dz);
@@ -168,9 +214,9 @@ export function course(ctx) {
           if (k === K.length - 2) M.ball("steel", [xq, q[1] - 0.012, q[2]], 0.032, C.steel);
         }
       } else {
-        const pipe = j.id === "cannon" || j.id === "gap-down";
-        const frame = j.id === "a-frame" || j.id === "rainbow";
-        const r = j.id === "cannon" ? 0.23 : pipe ? 0.16 : frame ? .107 : .075;
+        const pipe = j.id === "kink" || j.id === "gap-down";
+        const frame = j.stairs || j.id === "a-frame" || j.id === "rainbow" || j.kind === "srail";
+        const r = j.kind === "srail" ? .12 : pipe ? 0.16 : frame ? .107 : .075;
         for (let k = 0; k < K.length - 1; k++) {
           const p = P[K[k]], q = P[K[k + 1]];
           M.tube("steel", [p[0], p[1] - r, p[2]], [q[0], q[1] - r, q[2]], r, pipe ? C.slate : C.steel, pipe ? 16 : 12);
@@ -221,10 +267,11 @@ export function course(ctx) {
       if (pts.length > 1) stripe(pts, wide);
     };
     across(DROP.half - 1, DROP.edge - 0.35);
-    for (const j of JIBS) {
-      if (j.kind === "hubba") continue;
+    for (const j of STEEL) {
+      if (j.kind === "hubba" || j.tier === 2) continue;
       const w = j.wide - .35;
-      across(w, j.lip, .15, j.mid);
+      // Keep the entire band on the approach face, flush at the crest.
+      across(w, j.lip - .18, .36, j.mid);
       for (const side of [-1, 1]) along(z => j.mid(z) + side * w, j.lip - 4, j.lip, .1);
     }
     for (const J of [...JUMPS, SPINE]) {
@@ -237,13 +284,53 @@ export function course(ctx) {
         const k = J.knuckleZ + J.shift(u);
         knuckle.push([J.mid(k) + u, k]);
       }
-      stripe(lip, J === SPINE ? 0.36 : 0.24);
-      stripe(knuckle, 0.21);
+      stripe(lip, .42, "#0061ad");
+      stripe(knuckle, .31, "#1587c6");
+      if (J === SPINE) {
+        const hip = [];
+        for(let u=0;u<=1;u+=.025) {
+          const z=lerp(J.lip,J.land0+8,u);
+          hip.push([J.mid(z)-lerp(4,11,u),z]);
+        }
+        stripe(hip,.37,"#d34223");
+      }
+      for (const z of [J.lip,J.knuckleZ]) for (const side of [-1,1]) {
+        const x=J.mid(z)+side*(J.width(side,z)+.48), y=G(x,z);
+        M.tube("paint",[x,y-.22,z],[x,y+1.38,z],.047,"#bc8541",7,false);
+        for(const h of [.77,1.12]) M.tube("paint",[x,y+h,z],[x,y+h+.25,z],.061,z===J.lip?"#ec5025":C.blue,8,false);
+      }
       for (const sign of [-1, 1]) {
         const d = sign < 0 ? -J.right + 0.25 : J.left - 0.25;
         along((z) => J.mid(z) + d, J.kick, J.lipAt(d) - 0.35, 0.16);
         along((z) => J.mid(z) + sign * (J.width(sign, z) - 0.6), J.land0, J.land1, 0.16, 1.5);
       }
+    }
+    for (const b of BANKS) {
+      const timber = b.kind === "wallride", z0=b.z, z1=z0+b.len;
+      const face = (z,u,dy=0) => {
+        const x=b.mid(z)+(1-u)*b.width;
+        return [x,G(x,z)+dy,z];
+      };
+      for(let z=z0;z<z1;z++) {
+        if(timber) for(let i=0;i<10;i++) {
+          const u=.4+i*.06, v=u+.057;
+          M.quad("paint",face(z,u,.065),face(z,v,.065),face(z+1,v,.065),face(z+1,u,.065),
+            ["#ac6633","#93512d","#cf8c53","#be7840"][i%4]);
+        }
+        const a=face(z,1,.085), c=face(z+1,1,.085);
+        M.tube("steel",a,c,.105,C.steel,12,false);
+        if ((z-z0)%4===0) {
+          const back=a[0]-b.width-2;
+          M.truss([back,G(back,z),z],a,.25,C.slate);
+        }
+        if (!timber) {
+          const [x,y]=a,[xx,yy]=c, u=(z-z0)/16;
+          M.quad("cloth",[xx-.27,yy+.2,z+1],[x-.27,y+.2,z],[x-.27,y+1.65,z],[xx-.27,yy+1.65,z+1],C.snow,1-u-1/16,1-u,0,1);
+          if((z-z0)%3===0) M.bar("paint",a,[x-.27,y+1.7,z],.07,.07,C.night);
+        }
+      }
+      for(const u of [.12,.87]) along(z=>b.mid(z)+(1-u)*b.width,z0,z1,.22);
+      for(let z=z0; z<z1; z+=4) stripe(Array.from({length:25},(_,i)=>[face(z,i/25)[0],z]),.13,"#1670aa");
     }
     // Sight the coping and the transition from either side of the trough.
     for (const side of [-1,1]) {
@@ -257,7 +344,7 @@ export function course(ctx) {
     }
     // Dyed shoulders show the shape of each roll-on from uphill, before
     // the rider can see over the lip to the steel or the landing.
-    for (const j of JIBS) if (j.kind !== "hubba") {
+    for (const j of STEEL) if (j.kind !== "hubba" && j.tier !== 2) {
       const w = j.stairs ? 4.3 : j.wide, tint = LINES.find(l => l.id === j.track).color;
       for (const sign of [-1, 1]) {
         const pts = [];
@@ -337,7 +424,7 @@ export function course(ctx) {
 
     // ---------- the judges' tower: a scaffold with a cabin on it, looking up the jump line ----------
     {
-      const T = STAGE.tower, a = Math.atan2(parkX(JUMPS[2].lip - 6) - T.x, JUMPS[2].lip - 6 - T.z), ca = Math.cos(a), sa = Math.sin(a);
+      const T = STAGE.tower, a = Math.atan2(parkX(JUMPS.at(-1).lip - 6) - T.x, JUMPS.at(-1).lip - 6 - T.z), ca = Math.cos(a), sa = Math.sin(a);
       const W = (lx, lz) => [T.x + lx * ca + lz * sa, T.z - lx * sa + lz * ca];
       const XS = [-2.2, 0, 2.2], ZS = [-1.8, 0, 1.8];
       let base = -1e9;
@@ -436,7 +523,7 @@ export function course(ctx) {
     const labels = [
       [168, "Street stairs", "\u30b9\u30c6\u30a2"],
       [SPINE.lip - 60, "Banked hip", "\u30d2\u30c3\u30d7"],
-      [650, "A-frame", "A\u30d5\u30ec\u30fc\u30e0"]
+      [610, "A-frame", "A\u30d5\u30ec\u30fc\u30e0"]
     ];
     const atlas = board(4, 3, (g, W, H) => {
       g.fillStyle = C.night; g.fillRect(0, 0, W, H);
@@ -446,7 +533,7 @@ export function course(ctx) {
       });
     });
     labels.forEach(([z], i) => {
-      const x = parkX(z) - 26, y = G(x, z) + 2.45;
+      const x = parkX(z) + (i === 0 ? -16 : 29), y = G(x, z) + 2.45;
       for (const side of [-1, 1]) M.bar("steel", [x + side, y - 3, z], [x + side, y, z], 0.075, 0.075, C.alu);
       M.quad("plaques", [x + 2, y, z], [x - 2, y, z], [x - 2, y + 1, z], [x + 2, y + 1, z], C.snow, 0, 1, 1 - (i + 1) / 3, 1 - i / 3);
     });
@@ -503,7 +590,7 @@ export function course(ctx) {
     const flagGeo = [];
     const flagZ = [PARK.top + 3, PARK.top + 12, ...SECTIONS.filter((S) => S.kind === "rails").flatMap((S) => [S.gate - 3, S.gate + 9]), ...JUMPS.flatMap((J) => [J.kick, J.lip, J.knuckleZ - 4, J.land1 - 4]), PARK.finish - 4, PARK.finish + 5, PARK.finish + 22, PARK.finish + 34];
     flagZ.forEach((z) => flag(z));
-    for (const z of [PARK.top + 8, SPINE.kick, SPINE.lip, SPINE.land0, JUMPS[2].kick, JUMPS[2].lip, PARK.finish + 9]) {
+    for (const z of [PARK.top + 8, SPINE.kick, SPINE.lip, SPINE.land0, JUMPS.at(-1).kick, JUMPS.at(-1).lip, PARK.finish + 9]) {
       for (const side of [-1, 1]) flag(z, parkX(z) + side * (z > PARK.finish ? CORRAL + 2 : 27));
     }
     const mastZ = [...SECTIONS.filter((S) => S.kind === "rails").map((S) => S.gate + 4), ...JUMPS.map((J) => J.lip - 5), PARK.finish + 28];
@@ -550,7 +637,7 @@ export function course(ctx) {
       const p = f.geometry.attributes.position;
       fabric = { p, base: p.array.slice() }; }
     for (const m of made) if (m) group.add(m);
-    part.stats = { steel: JIBS.length, flags, lamps: mastZ.length + 4 };
+    part.stats = { steel: STEEL.length, flags, lamps: mastZ.length + 4 };
   }
 
   const part = {

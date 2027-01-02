@@ -52,7 +52,7 @@ export function lodgeView(ctx, { phase }) {
   }, "walk-link");
   talk.setAttribute("aria-expanded", "false");
 
-  const openGear = () => indoor ? ctx.open("square", { swap: true }) : game.act("gear");
+  const openGear = () => ctx.open("square");
   const welcome = h("div.welcome-card", { hidden: indoor || !state.welcome },
     h("h2.lop-sign", null, "Welcome to Powder Day"),
     h("p", null, "You are at the outdoor Ski and Snowboard Rack. Choose a rider, or play as a guest."),

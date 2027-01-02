@@ -28,12 +28,22 @@ export const pipeSection = z => PIPE_SECTIONS[clamp(Math.floor((z-PIPE.start)/88
 // Resolve the last metre of transition in downhill coordinates. Carry the
 // downhill component along the wall. Only the component across the trough
 // is redirected upward. A small inward pitch keeps the rider off the deck.
-export function wallExit(k, side, spring, ground) {
+export function wallExit(k, side, spring, ground, x, z, drag, gravity) {
   const up = Math.min(k.v * .88, clamp(k.v * .59, 4.2, 11.4) + spring);
   const along = Math.max(4, Math.sqrt(Math.max(0, k.v*k.v - up*up)));
   const grade = (ground(PIPE.x, k.z+12) - ground(PIPE.x,k.z)) / 12;
   const vz = along / Math.hypot(1, grade);
-  k.vh = Math.hypot(vz, .96);
   k.vy = up + vz * grade;
-  return Math.atan2(-side * .96, vz);
+  // Solve for a return just inside the rolled edge. A constant lateral
+  // velocity carries bigger airs farther down the transition.
+  const catchX = PIPE.x + side * (PIPE.half - 1.16);
+  let time = 2 * up / gravity, distance = vz * time;
+  for (let i=0; i<4; i++) {
+    distance = Math.log1p(drag * vz * time) / drag;
+    const drop = k.y - ground(catchX, z + distance);
+    time = (k.vy + Math.sqrt(Math.max(0,k.vy*k.vy + 2*gravity*drop))) / gravity;
+  }
+  const across = (catchX - x) * vz / Math.max(1,distance);
+  k.vh = Math.hypot(vz, across);
+  return Math.atan2(across, vz);
 }

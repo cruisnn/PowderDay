@@ -469,7 +469,7 @@ export function lodge({ scene, groundAt, lite, lamps, renderer }) {
         player.visible = false;
       }
       views(camera, E.J, w);
-      player.visible = (!w.inspect && !w.open && !w.firstPerson) || w.inspect === "rack";
+      player.visible = (!w.inspect && !w.open) || w.inspect === "rack";
       const ride = S.kit.ride, key = ride === "board" && S.kit.stance === "goofy" ? "goofy" : ride;
       const rig = w.clipped ? rigs[key] || rigs.ski : rigs[ride + "Boots"] || rigs.skiBoots;
       if (!rig) return;
@@ -623,9 +623,15 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
       return point(eye.x,1.59,eye.z,indoor ? -1.6 : entrance.x,1.59-.09*step,indoor ? 4.7 : entrance.z,68);
     }
     if (indoor) {
-      w.firstPerson = true;
       const { x,z } = w.seat || w;
-      Object.assign(out, { x,y:w.seat ? 1.12 : 1.59,z:z + arrival*.75, yaw:w.yaw, pitch:(w.seat ? -.23 : -.09) + tilt*.68, fov:68, roll:0 });
+      // Follow from above the shoulder. With a wall behind the player,
+      // steepen the view and keep the eye inside the room.
+      const sx = Math.sin(w.yaw), sz = Math.cos(w.yaw);
+      const room = (p, d, limit) => d ? (limit + Math.sign(d) * p) / Math.abs(d) : Infinity;
+      const back = Math.min(2.45, room(x,sx,3.84), room(z,sz,4.34));
+      const y = w.seat ? 2.12 : 2.56;
+      Object.assign(out, { x:x - sx*back, y, z:z - sz*back, yaw:w.yaw,
+        pitch:Math.atan2((w.seat ? .96 : 1.25) - y, back + .58) + tilt*.36, fov:68, roll:0 });
       return;
     }
     let back = tuning.camDistance * (mountain ? .62 : .55);
@@ -636,9 +642,8 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
     }
     const x = w.x - Math.sin(w.yaw) * back - Math.sin(LODGE.yaw)*arrival;
     const z = w.z - Math.cos(w.yaw) * back - Math.cos(LODGE.yaw)*arrival;
-    w.firstPerson = back < 1.08;
     const third = smooth(.15,2.7,back);
-    const y = mountain ? tuning.camHeight : lerp(1.59,tuning.camHeight,third);
+    const y = mountain ? tuning.camHeight : lerp(2.85,tuning.camHeight,third);
     if (mountain) {
       const gy = elevation(w.x, w.z), cy = elevation(x, z);
       Object.assign(out, { x, y: Math.max(cy + y, gy + 1.55), z,
@@ -646,7 +651,7 @@ export function createWalk(indoor, { elevation, sound, tuning, prompt, mountain 
         fov: tuning.fovBase + 3, roll: 0 });
       return;
     }
-    point(x,y,z,x + Math.sin(w.yaw)*(back+1.45),lerp(1.46,1.12,third) + tilt,z + Math.cos(w.yaw)*(back+1.45),lerp(68,tuning.fovBase + 3,third));
+    point(x,y,z,x + Math.sin(w.yaw)*(back+1.45),lerp(.04,1.12,third) + tilt,z + Math.cos(w.yaw)*(back+1.45),lerp(68,tuning.fovBase + 3,third));
   }
   if (mountain) w.y = elevation(w.x, w.z);
   return { w, keys, move, aim, spots, sit,

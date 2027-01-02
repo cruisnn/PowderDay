@@ -39,8 +39,14 @@ h1,h2 { font-family:var(--sign); font-stretch:77%; font-weight:800; letter-spaci
   .mast { flex-wrap:wrap; row-gap:2px; padding:8px 16px 4px }
   .mast nav { width:100%; order:3; justify-content:space-between; gap:4px; border-top:1px solid var(--frost); padding-top:2px; font-size:clamp(13.5px, 3.6vw, 16px) }
   .mast nav button { min-height:44px; padding-inline:6px }
-  .brand img { width:min(44vw, 195px) }
-  .play { min-height:44px; padding:0 15px; font-size:14.5px }
+  .brand img { width:min(41vw, 185px) }
+  .play { min-height:44px; padding:0 14px; font-size:14px }
+}
+@media (max-width: 420px) {
+  .mast { padding:8px 12px 4px }
+  .brand img { width:min(38vw, 152px) }
+  .play { padding:0 11px; font-size:13px }
+  .play::before { margin-right:6px; border-left-width:7px; border-top-width:5px; border-bottom-width:5px }
 }
 
 /* Scoped website panel skins and P0/P1 polish (keeps Powder Day game views untouched). */

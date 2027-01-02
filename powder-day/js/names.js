@@ -1,19 +1,23 @@
 // What a trick is called, on skis and on a board: in the air, on steel and pressed on the snow.
-import { moveFor, planted } from "./moves.js";
+import { moveFor } from "./moves.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // a grab is named by the way you were pushing when your hand went down
 export const GRABS = {
   ski: { none: "Safety", left: "Mute", right: "Japan", up: "Nose", down: "Tail" },
-  board: { none: "Indy", left: "Melon", right: "Stalefish", up: "Nose", down: "Method" }
+  board: { none: "Tweaked Indy", left: "Melon", right: "Stalefish", up: "Nose", down: "Method", weddle: "Weddle", tailfish: "Tailfish" }
 };
 // and the other one that hand can reach from there, with the press key held down as well
 export const TWEAKS = {
   ski: { none: "Octograb", left: "Screamin' Seamen", right: "Dub Japan", up: "Truck Driver", down: "Blunt" },
-  board: { none: "Nuclear", left: "Japan Air", right: "Roastbeef", up: "Crail", down: "Tail" }
+  board: { none: "Nuclear", left: "Japan Air", right: "Roast Beef", up: "Crail", down: "Tail" }
 };
-export const SLIDES = { "50-50": "50-50", boardslide: "Boardslide", rail_slide: "Rail slide", lipslide: "Lipslide", blunt: "Bluntslide", noseblunt: "Noseblunt" };
-const SHORT = { "50-50": "50-50", boardslide: "Board", rail_slide: "Rail", lipslide: "Lip", blunt: "Blunt", noseblunt: "Noseblunt" };
+const ENDS = {
+  nosepress: "Nosepress", tailpress: "Tailpress", noseslide: "Noseslide", tailslide: "Tailslide",
+  nosebutter: "Nose Butter 180", tailbutter: "Tail Butter 180"
+};
+export const SLIDES = { ...ENDS, "50-50": "50-50", boardslide: "Boardslide", rail_slide: "Rail slide", lipslide: "Lipslide", blunt: "Bluntslide", noseblunt: "Noseblunt" };
+const SHORT = { ...ENDS, "50-50": "50-50", boardslide: "Board", rail_slide: "Rail", lipslide: "Lip", blunt: "Blunt", noseblunt: "Noseblunt" };
 const AXIS = { flat: "Flat", cork: "Cork", rodeo: "Rodeo", misty: "Misty" };
 const TIMES = ["", "", "Double ", "Triple ", "Quad ", "Five times "];
 // Turning to the rider's left is frontside for a regular rider and backside for a goofy one
@@ -32,8 +36,7 @@ export function landedMove(t, ride = t.ride) {
   if (t.fell || !t.move || t.kind !== "air") return null;
   const m = moveFor(ride, t.move, t.poles);
   if (m.id !== t.move || Math.abs(t.half || 0) < m.half) return null;
-  if (t.out && !t.knuckle && (!SLIDES[t.grind] || planted(m))) return null;
-  if (m.knuckle && !t.knuckle) return null;
+  if (t.out && !SLIDES[t.grind]) return null;
   if (m.flip && (t.flip || 0) * Math.sign(m.flip) < Math.abs(m.flip)) return null;
   if (m.axis && t.axis && t.axis !== m.axis) return null;
   return m;
@@ -62,11 +65,12 @@ export function airName(t, ride = t.ride || "ski", goofy = false) {
   if (t.out && SLIDES[t.grind] && (t.flip || t.turned >= 180 || move)) {
     const accent = move && move.group !== "Rail" ? move.label.replace(/ \d+$/, "") : "";
     const flip = t.flip ? (t.flip < 0 ? "Backflip" : "Frontflip") : "";
-    return [t.sw ? "SW" : "", grindName(t, t.grind), accent || flip, t.turned || "", "out", accent ? "" : grab].filter(Boolean).join(" ");
+    return [t.sw ? "SW" : "", grindName(t, t.grind), accent || flip || t.exitWay, t.turned || "", "out", accent ? "" : grab].filter(Boolean).join(" ");
   }
   if (move) {
     // Some menu labels already carry a rotation. Say the landed angle once.
-    const title = move.label.replace(/ \d+$/, "");
+    if (move.axis === "flat" && deg === 540) return prefix + move.label + (grab ? " " + grab : "");
+    const title = move.label.replace(/^Switch /, "").replace(/ \d+$/, "");
     const extra = grab && !move.hold && !t.loose ? " " + grab : "";
     return prefix + title + (deg ? " " + deg : "") + extra;
   }
@@ -88,7 +92,7 @@ export function airName(t, ride = t.ride || "ski", goofy = false) {
 export function slideName(t, ride = "ski", goofy = false) {
   const board = ride === "board", kind = t.slideKind || (t.side ? (board ? "boardslide" : "rail_slide") : "50-50");
   if (changedGrind(t)) return (t.sw ? "Switch " : "") + grindName(t, kind);
-  const way = t.dir && kind !== "50-50" && (board || kind === "blunt" || kind === "noseblunt") ? side(t.dir > 0, goofy) : "";
+  const way = board && t.dir && !kind.endsWith("butter") ? side(t.dir > 0, goofy) : "";
   return cap((t.sw ? "switch " : "") + way + (SLIDES[kind] || "Rail slide"));
 }
 // t: { nose, half, sw }

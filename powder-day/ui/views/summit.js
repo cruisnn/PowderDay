@@ -10,7 +10,7 @@ const RUN_SPECS = {
   },
   park: {
     badge: "Slopestyle Park",
-    summary: "Cross between Blue and Red, ride the pipe or follow the pump track. Best five tricks count."
+    summary: "Take the centre jumps, ride Blue or Red rails, or drop into the Pipe. Best five tricks count."
   },
   gate: {
     badge: "Backcountry Gate",

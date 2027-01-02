@@ -12,7 +12,7 @@ export const RIDER = {
   jacketStyle: "shell", pantsStyle: "regular", scarf: "none", scarfColour: "torii", gloveStyle: "gloves",
   boardType: "allmtn", boardWidth: "standard", stanceWidth: "medium", bindingAngles: "duck15",
   skiType: "allmtn", skiWidth: "standard", deckGraphic: "lop_peaks", bindings: "night", bootStyle: "alpine",
-  poles: "standard", specialCape: "none"
+  poles: "standard", specialCape: "none", streamer: "none", edgeLight: "none", headlamp: "none"
 };
 
 const blank = () => ({

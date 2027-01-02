@@ -2,10 +2,12 @@ import { GRABS, TWEAKS } from "./names.js";
 
 // Manual keeps the original direction + press combinations. A selection
 // overrides only the hand pose, leaving steering, spins and flips independent.
-export const GRAB_LIST = [null, ...[false, true].flatMap(alt =>
+const skiGrabs = [null, ...[false, true].flatMap(alt =>
   Object.keys(GRABS.ski).map(hold => ({ hold, alt })))];
+export const GRAB_LIST = [...skiGrabs, {hold:"weddle",alt:false}, {hold:"tailfish",alt:false}];
+export const grabsFor = ride => ride === "board" ? GRAB_LIST : skiGrabs;
 export function grabLabel(index, ride) {
-  const pick = GRAB_LIST[index];
+  const pick = grabsFor(ride)[index];
   return pick ? (pick.alt ? TWEAKS : GRABS)[ride === "board" ? "board" : "ski"][pick.hold] : "Manual";
 }
 

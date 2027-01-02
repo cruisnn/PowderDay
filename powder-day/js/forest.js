@@ -7,7 +7,7 @@ import { clamp, lerp, smooth, fbm, rng, axisX, nearLift, X_HALF, Z_MIN, Z_MAX } 
 import { clearance as open, roomAt, mid, glade as gladeAt, cutAt, RUNS } from "./course.js";
 import { apart, parkX } from "./park.js";
 import { pipeGroom } from "./pipe.js";
-import { pumpDistance } from "./lines.js";
+import { parkExtension } from "./lines.js";
 import { kept, opening } from "./hits.js";
 import { blocked, packed, VILLAGE_TREES } from "./places.js";
 import { G, SUN_AZ } from "./atmos.js";
@@ -62,7 +62,7 @@ function plant(models, ctx) {
     // The separate summit scrub and hand-planted trees must clear the
     // trail too. Check the final position, including sapling offsets.
     if (pipeGroom(x,z) > 0 || (z > 195 && z < 605 && x < parkX(z) - 40 && x > -246)) return;
-    if (z > 145 && z < 1050 && x < parkX(z) && (pumpDistance(x, z) < 10 || x > parkX(z) - 45)) return;
+    if (z > 100 && z < 1130 && x < parkX(z) && x > parkX(z) - 38 - parkExtension(z)) return;
     if (z > 650 && z < 1260 && x > mid(z)) {
       const edge = x - mid(z) - RUNS.groomed.half(z);
       if (edge < 32 * opening(z - edge * 0.45)) return;

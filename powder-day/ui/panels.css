@@ -352,10 +352,10 @@
 .train .training-reminder { padding: 0 1rem 1rem; }
 
 /* Creator and lodge gear rack */
-.sheet--square { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; justify-items: center; padding: 0.5rem; padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); overflow: hidden; }
-.sheet--square:not([open]) { display: none; }
-.sheet--square::backdrop { background: linear-gradient(180deg, rgb(11 16 23 / 0) 38%, rgb(11 16 23 / 0.5) 62%); }
-.pd:has(> .sheet--square) > .view[data-view="village"] { opacity: 0; }
+.sheet--square { overflow: hidden; }
+.sheet--square::backdrop { background: transparent; }
+.sheet--square > .creator { position: absolute; inset: 0; }
+.pd:has(> .sheet--square[open]) > :not(dialog) { visibility: hidden; }
 .creator .rider-controls { border: 1px solid var(--white-28); padding: .2rem; border-radius: .65rem; }
 .creator .rider-controls button { min-height: var(--target); border-radius: .42rem; }
 .creator .rider-controls button[aria-pressed=true] { background: var(--birch-frost); color: var(--hokkaido-night); }
@@ -364,7 +364,6 @@
   color: var(--hokkaido-night); background: var(--powder-white); box-shadow: var(--lift-2);
   overflow: hidden; pointer-events: auto; border: 1px solid var(--frost-line); border-radius: 14px;
 }
-.sheet--square .gear-card { width: min(29rem,100%); height: min(44rem,90dvh); }
 .gear-card > header { padding: .75rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .gear-card h2 { font-size: clamp(1.1rem, 3.5vw, 1.55rem); }
 .gear-link { min-height: var(--target); flex: none; font-weight: 700; text-decoration: underline; font-size: .88rem; }
@@ -434,10 +433,7 @@
   .gear-fields { padding: .75rem; }
   .gear-tabs button { font-size: .8rem; min-height: 2.8rem; }
 }
-@media (orientation: landscape) {
-  .sheet--square { align-items: center; justify-items: end; padding: 0.75rem max(var(--edge), env(safe-area-inset-right)) 0.75rem 0.75rem; }
-  .sheet--square::backdrop { background: linear-gradient(90deg, rgb(11 16 23 / 0) 42%, rgb(11 16 23 / 0.46) 70%); }
-}
+
 
 /* ---------- very large letters on a small screen ----------
    The rem follows the reader's own text size, so this is about how many letters fit across, not about pixels:
@@ -506,7 +502,6 @@
   .punch-row { grid-template-columns: minmax(0, 1fr); }
   .punch-opt { justify-content: flex-start; padding-inline: 0.75rem; }
   .punch-opt + .punch-opt { border-left: 0; border-top: 1.5px solid var(--obsidian-peak); }
-  .sheet--square { padding: 0.25rem; }
 
   .reel-play > * { height: 2.25rem; }
   .reel-play-mark { width: 1.75rem; } .reel-play-mark .sym { width: 1.25rem; height: 1.25rem; }

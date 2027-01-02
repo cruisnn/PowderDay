@@ -1,7 +1,16 @@
-import { moveFor, knuckleMove } from "./moves.js";
+import { moveFor } from "./moves.js";
 import { clamp, smooth } from "./land.js";
 
 const PI = Math.PI;
+
+// Accelerate into a steady rotation, then unwind at the same rate.
+// One shared phase keeps the heading and all three cork dips in step.
+function turn(t) {
+  const ramp = .16;
+  if (t < ramp) return t*t / (2*ramp*(1-ramp));
+  if (t > 1-ramp) return 1 - (1-t)**2 / (2*ramp*(1-ramp));
+  return (t - .5*ramp) / (1-ramp);
+}
 
 // An armed move is a request for the next suitable feature. An active move
 // describes one flight. Neither changes where the skier meets the snow.
@@ -14,7 +23,7 @@ export function freestyle(k) {
     k.styleLoad = k.axisTilt = k.moveT = 0;
   }
   function reset() {
-    k.stylePress = k.styleLand = 0;
+    k.styleLand = 0;
     cancel();
   }
   reset();
@@ -28,28 +37,15 @@ export function freestyle(k) {
     queuedInAir = k.air;
     k.armed = id;
   }
-  function ground(dt, nearLip, onKnuckle = 0) {
+  function ground(dt, nearLip) {
     k.styleLand = Math.max(0, k.styleLand - dt / .45);
-    if (!k.styleLand) k.stylePress = 0;
-    if (!queued) return false;
-    if (knuckleMove(queued)) {
-      k.styleLoad = onKnuckle;
-      k.stylePress = queued.hold ? 1 : 0;
-      k.move = k.styleLoad ? queued.id : "";
-      return onKnuckle > .72;
-    }
+    if (!queued) return;
     k.styleLoad = Math.max(k.crouch, nearLip);
-    k.stylePress = 0;
     k.move = k.styleLoad ? queued.id : "";
-    return false;
   }
   function beginAir(seconds, steer, out) {
     if (!queued) return;
     const move = queued;
-    if (knuckleMove(move) && !out?.knuckle && !k.knuckle) {
-      if (queuedInAir) cancel();
-      return;
-    }
     const remaining = seconds - k.airT;
     const full = 2 * PI;
     const dir = Math.sign(Math.abs(k.spin) > .45 ? k.spin : Math.abs(steer) > .25 ? steer : k.spin || 1);
@@ -73,18 +69,20 @@ export function freestyle(k) {
     if (!active) return null;
     const a = active, m = a.move;
     const u = k.moveT = clamp((k.airT - a.start) / a.duration, 0, 1);
-    const rotate = smooth(0, .94, u);
-    k.spin = a.yaw + (a.end - a.yaw) * rotate;
-    k.flip = a.pitch + (a.pitchEnd - a.pitch) * smooth(.025, .92, u);
-    const tilt = m.axis === "cork" ? 1.18 : m.axis === "rodeo" ? .76 : 0;
-    k.axisTilt = a.dir * tilt * Math.sin(Math.PI * rotate);
+    const phase = turn(clamp(u / .94, 0, 1));
+    const inversion = turn(clamp((u - m.start) / (m.end - m.start), 0, 1));
+    k.spin = a.yaw + (a.end - a.yaw) * phase;
+    k.flip = a.pitch + (a.pitchEnd - a.pitch) * inversion;
+    // Keep the spin axis stable between takeoff and spotting. A large,
+    // drifting roll made the flip counteract the yaw halfway through.
+    const bank = smooth(0, .22, u) * (1 - smooth(.69, .94, u));
+    k.axisTilt = a.dir * m.bank * bank;
     return m;
   }
   function landed(fell) {
     if (fell) { reset(); return; }
     if (active && k.moveT >= .9) {
       k.styleLand = 1;
-      k.stylePress = active.move.hold ? -1 : 0;
     }
     if (active || (queued && queuedInAir)) cancel();
     k.axis = ""; k.axisTilt = k.styleLoad = 0;

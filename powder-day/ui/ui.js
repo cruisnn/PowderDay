@@ -160,13 +160,14 @@ export function mountUI(root, game, { content, safety, save, picture = null, fla
   // ---------- keys. The engine reads its own steering keys, everything else is ours. ----------
   undo.on(window, "keydown", (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     if (panels.some(p => p.name === "tour")) return; // Escape belongs to the dialog.
     if (e.key === "?" && !panels.length && state.phase === "run" && !state.paused && !state.frozen && !state.hike) {
       e.preventDefault();
       current?.view.el.querySelector(".tab--tour")?.click();
       return;
     }
-    if ((e.key === "m" || e.key === "M") && !state.frozen) { const on = save.setting("sound", !save.setting("sound")); say(on ? "Sound on." : "Sound off."); return; }
+    if ((e.key === "m" || e.key === "M") && !panels.length && !state.frozen) { const on = save.setting("sound", !save.setting("sound")); say(on ? "Sound on." : "Sound off."); return; }
     if ((e.key === "r" || e.key === "R") && !state.frozen && (state.phase === "run" || state.phase === "finish") && (!panels.length || state.paused)) { e.preventDefault(); game.act("again"); return; }
     if (state.phase !== "run" && state.phase !== "lift") return;
     const p = e.key === "p" || e.key === "P", esc = e.key === "Escape", f = (e.key === "f" || e.key === "F") && state.phase === "run";

@@ -17,9 +17,6 @@ void main() {
 
 const FINAL = /* glsl */`
 #include <tonemapping_pars_fragment>
-uniform int uFrame;
-uniform vec3 uLens;
-uniform vec4 uGlint;
 uniform sampler2D tDiffuse; uniform float uCon; uniform float uSat; uniform float uVig; uniform float uGrain; uniform float uTime; uniform float uAspect; uniform int uTM; uniform float uVeil; uniform vec3 uVeilCol;
 varying vec2 vUv;
 float h12( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
@@ -31,30 +28,6 @@ void main() {
 	c = max( mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, uSat ), 0.0 );
 	vec2 q = ( vUv - 0.5 ) * vec2( min( uAspect, 1.6 ), 1.0 );
 	c *= 1.0 - uVig * smoothstep( 0.25, 1.0, dot( q, q ) * 1.6 );
-	if (uFrame > 0) {
-		// Curved mask, nose bridge and the two lower vents. Reflections
-		// sample the actual scene at grazing angles near the frame.
-		vec2 p = 2.0 * vUv - 1.0;
-		bool shades = uFrame >= 4;
-		float power = uFrame == 6 ? 2.1 : uFrame == 5 ? 4.5 : uFrame == 2 ? 2.6 : 3.5;
-		vec2 a = abs(p);
-		float edge = pow(pow(a.x, power) + pow(a.y, power), 1.0 / power);
-		float bridge = exp(-a.x * a.x * (shades ? 63.0 : 32.0)) * (shades ? .18 : .135);
-		float rim = max(edge, -p.y + bridge);
-		float rimAt = uFrame == 2 ? 1.025 : uFrame == 3 ? .947 : shades ? 1.005 : .962;
-		float peripheral = smoothstep(.48, 1.04, rim);
-		vec3 dye = mix(vec3(.94), .66 + .42 * sqrt(uLens), shades ? .88 : .72);
-		c *= dye * (1.0 - peripheral * .13);
-		vec2 reflUV = clamp(vec2(1.0 - vUv.x, .84 - .65 * vUv.y) + .08 * uGlint.xy, .01, .99);
-		vec3 sky = texture2D(tDiffuse, reflUV).rgb;
-		float flare = max(0.0, 1.0 - length((p - uGlint.xy * vec2(.86, .94)) * vec2(1.32, 1.0)));
-		c += uGlint.z * peripheral * (min(sky, vec3(1.5)) * .055 + vec3(1.0,.86,.63) * .42 * pow(flare, 4.0));
-		float fog = smoothstep(.55, .99, -p.y) * exp(-3.2 * a.x * a.x) * uGlint.w;
-		c = mix(c, vec3(.79,.87,.94), fog * (shades ? .15 : .54));
-		float line = smoothstep(rimAt - .032, rimAt - .006, rim);
-		c = mix(c, vec3(.095,.12,.145), line * .76);
-		c = mix(c, vec3(.009,.013,.021), smoothstep(rimAt - .004, rimAt + .017, rim));
-	}
 	gl_FragColor = linearToOutputTexel( vec4( c, 1.0 ) );
 	gl_FragColor.rgb += ( h12( gl_FragCoord.xy + fract( uTime * 7.31 ) * 97.0 ) - 0.5 ) * uGrain;
 }`;
@@ -70,7 +43,7 @@ export function createPost(renderer, opts = {}) {
   const quad = new FullScreenQuad();
   const mat = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const join = mat(JOIN, { tScene: { value: rtScene.texture }, tCloud: { value: null }, uCloudOn: { value: 0 } });
-  const final = mat(FINAL, { uFrame: { value: 0 }, uLens: { value: new THREE.Color() }, uGlint: { value: new THREE.Vector4() }, tDiffuse: { value: rtJoin.texture }, toneMappingExposure: { value: 1 }, uCon: { value: 1.1 }, uSat: { value: 1.1 }, uVig: { value: 0.22 }, uGrain: { value: 0.022 }, uTime: { value: 0 }, uAspect: { value: 1 }, uTM: { value: 2 }, uVeil: { value: 0 }, uVeilCol: { value: new THREE.Color(0.8, 0.85, 0.92) } });
+  const final = mat(FINAL, { tDiffuse: { value: rtJoin.texture }, toneMappingExposure: { value: 1 }, uCon: { value: 1.1 }, uSat: { value: 1.1 }, uVig: { value: 0.22 }, uGrain: { value: 0.022 }, uTime: { value: 0 }, uAspect: { value: 1 }, uTM: { value: 2 }, uVeil: { value: 0 }, uVeilCol: { value: new THREE.Color(0.8, 0.85, 0.92) } });
   const makeBloom = () => new UnrealBloomPass(new THREE.Vector2(4, 4), .35, .55, 2.4);
   let bloom = lite || opts.deferBloom ? null : makeBloom();
   function enableBloom() {

@@ -4,7 +4,7 @@
 // It is one open mountain: nothing fences one run off from the next.
 import { clamp, lerp, smooth, fbm, runMid, runHalf } from "./land.js";
 import { pipeGroom } from "./pipe.js";
-import { runout, pumpGroom } from "./lines.js";
+import { runout, parkExtension } from "./lines.js";
 import { PARK, halfAt, parkX, parkSpan, apart, inPark } from "./park.js";
 
 export const TOP_Z = 62;          // where you stand at the top to choose
@@ -127,10 +127,14 @@ export function glade(x, z) {
   return 1 - smooth(h - 4, h + 5, d);
 }
 // how much of the snow here has been groomed: 1 on the piste, 0 in powder
+function outerPark(x, z) {
+  if (z < 94 || z > 1100 || x >= parkX(z)) return 0;
+  return 1 - smooth(-2, 1, parkX(z) - x - halfAt(z) - parkExtension(z));
+}
 export function groomed(x, z) {
   if (z < 40 || z > 1440) return 0;
   const edge = 1 - smooth(-3, 1.5, clearance(x, z));
-  return Math.max(edge * smooth(40, 70, z), pumpGroom(x, z), pipeGroom(x, z));
+  return Math.max(edge * smooth(40, 70, z), outerPark(x, z), pipeGroom(x, z));
 }
 
 // ---------- what the snow is like ----------
@@ -143,7 +147,7 @@ export function raked(x, z) {
   const p = parkSpan(z);
   if (p <= 0 || x > mid(z)) return 0;
   const core = p * smooth(-2, 4, mid(z) - groomedHalf(z) - x) * lerp(1, 1 - smooth(-1, 3, Math.abs(x - parkX(z)) - halfAt(z)), apart(z));
-  return Math.max(core, pumpGroom(x, z), pipeGroom(x, z));
+  return Math.max(core, outerPark(x, z), pipeGroom(x, z));
 }
 // how skied out the snow is: along the edges, and in patches anywhere on the piste. c: metres outside the groomed edge
 export function skiedOut(x, z, c = clearance(x, z)) {
@@ -154,7 +158,7 @@ export function skiedOut(x, z, c = clearance(x, z)) {
 }
 export function surfaceAt(x, z, out = _s) {
   const c = clearance(x, z), fresh = raked(x, z), up = smooth(40, 90, z) * (1 - smooth(1300, 1380, z));
-  const off = smooth(-1, 2.5, c) * (1 - Math.max(pumpGroom(x, z), pipeGroom(x, z)));
+  const off = smooth(-1, 2.5, c) * (1 - Math.max(outerPark(x, z), pipeGroom(x, z)));
   const bow = (mid(z + 12) - 2 * mid(z) + mid(z - 12)) / 144;                       // which way the run is bending, and how hard
   const shade = clamp((x - mid(z)) / groomedHalf(z) * Math.sign(bow), 0, 1) * smooth(0.0008, 0.0026, Math.abs(bow));
   const steep = smooth(110, 190, z) * (1 - smooth(540, 760, z));

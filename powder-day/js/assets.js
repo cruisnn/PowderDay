@@ -292,12 +292,12 @@ const capePrint = () => printKit(768,1024,g => {
 }, { file:"wordmark.png", x:30, y:647, w:708, h:708*361/1988 });
 
 // A curved, edged deck in the foot frame (+z nose). The centre notch shortens only the tail.
-function deckShape(board, kit) {
+function deckShape(board, kit, trim) {
   const type = board ? kit.boardType : kit.skiType, width = board ? kit.boardWidth : kit.skiWidth;
   const powder = type === "powder", twin = type === "park";
   const half = (board ? .143 : .057) * (powder ? 1.23 : twin ? .91 : 1) * (width === "wide" ? 1.18 : width === "narrow" ? .84 : 1);
   const length = board ? 1.56 : 1.86, centre = twin ? 0 : powder ? .125 : .07;
-  const vertices = [], uv = [], triangles = [], rows = 64, cols = 12, stride = cols+1, layer = stride*(rows+1);
+  const vertices = [], uv = [], triangles = [], edging = [], rows = 64, cols = 12, stride = cols+1, layer = stride*(rows+1);
   for (let side = 0; side < 2; side++) for (let j=0; j<=rows; j++) {
     const v = j/rows, d = Math.abs(v*2-1), nose = v>.5;
     const end = smooth(.76,1,d), rocker = smooth(powder && nose ? .57 : .74,1,d);
@@ -311,30 +311,38 @@ function deckShape(board, kit) {
       uv.push(u,v);
       if (i && j) {
         const n = side*layer+j*stride+i;
-        if (side) triangles.push(n-stride-1,n-stride,n,n-stride-1,n,n-1);
-        else triangles.push(n-stride-1,n,n-stride,n-stride-1,n-1,n);
+        const face = trim && (i===1 || i===cols || j===1 || j===rows) ? edging : triangles;
+        if (side) face.push(n-stride-1,n-stride,n,n-stride-1,n,n-1);
+        else face.push(n-stride-1,n,n-stride,n-stride-1,n-1,n);
       }
     }
   }
-  const wall = (a,b) => triangles.push(a,b,b+layer,a,b+layer,a+layer);
+  const faces = triangles.length;
+  triangles.push(...edging);
+  const wall = (a,b) => triangles.push(a,b+layer,b,a,a+layer,b+layer);
   for (let j=0; j<rows; j++) { wall(j*stride,(j+1)*stride); wall((j+1)*stride+cols,j*stride+cols); }
   for (let i=0; i<cols; i++) { wall(i+1,i); wall(rows*stride+i,rows*stride+i+1); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
   geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(triangles); geo.computeVertexNormals();
+  if (trim) {
+    // Use the actual sidewalls, including the swallowtail and rocker.
+    geo.addGroup(0, faces, 0);
+    geo.addGroup(faces, triangles.length-faces, 1);
+  }
   return geo;
 }
 
 // The shoulder seam stays fixed. Wind moves progressively more fabric toward the hem.
-function flutter(mesh, k, t, scarf, calm) {
+function flutter(mesh, k, t, scarf, calm, ribbon = false) {
   const a = mesh.geometry.attributes.position, uv = mesh.geometry.attributes.uv;
   const gust = clamp(k.v/25 + (k.air ? .47 : 0),0,1), wave = calm ? .15 : 1;
   for (let i=0; i<a.count; i++) {
-    const x = .5-uv.getX(i), v = 1-uv.getY(i), sail = v*(scarf ? .52 : .93);
+    const x = .5-uv.getX(i), v = 1-uv.getY(i), sail = v*(ribbon ? .79 : scarf ? .52 : .93);
     const curl = Math.sin(12*x+v*4+t*2)*.025 + Math.sin(9*v-7*t+x*4)*(.026+gust*.088);
     const lift = gust*.84 + wave*curl;
-    a.setXYZ(i, x*(scarf ? .095 : .38+.32*v) + sail*(.29*k.lean+wave*.055*Math.sin(3*t-6*v)),
+    a.setXYZ(i, x*(ribbon ? .12 : scarf ? .095 : .38+.32*v) + sail*(.29*k.lean+wave*.055*Math.sin(3*t-6*v) - (ribbon ? .26 : 0)),
       -sail*(1-.73*lift), -.21*Math.sin(Math.min(1,v*4)*Math.PI/2) - sail*(.09+lift+wave*curl));
   }
   a.needsUpdate = true; mesh.geometry.computeVertexNormals();
@@ -495,14 +503,14 @@ export function riderGear(body, board, carried = null) {
     const shin = panel === "shin" && o.name === joint ? o.geometry.attributes.position.clone() : null;
     stock.push({ o, joint, material:o.material, scale:o.scale.clone(), panel, shin });
   });
-  let previous, keys, cape, tail;
+  let previous, keys, cape, tail, streamer;
   let eyewear = [];
   let pieces = [];
   const materials = new Map();
   function clear() {
     for (const mesh of pieces) { mesh.removeFromParent(); mesh.geometry.dispose(); }
     for (const m of materials.values()) { m.map?.dispose(); m.dispose(); }
-    materials.clear(); pieces.length = 0; cape = tail = null;
+    materials.clear(); pieces.length = 0; cape = tail = streamer = null;
   }
   function fit(kit) {
     if (previous && keys.every(key => previous[key] === kit[key])) return;
@@ -627,6 +635,16 @@ export function riderGear(body, board, carried = null) {
           patch.rotation.set(0,s*Math.PI/2,s*.32,"ZXY");
         }
       }
+      if (kit.headlamp === "beam" || kit.headlamp === "dusk") {
+        const light = kit.headlamp === "beam" ? 0xc8f5ff : 0xff9c25;
+        const glass = paint("lamp",{color:light, emissive:light, emissiveIntensity:1.5, roughness:.18});
+        band("head","night",.24,.105,.022,.112,.014);
+        box("head","night",0,.242,.123,.113,.058,.056).name = "lamp_mount";
+        for (const s of [-1,1]) {
+          oval("head","trim",s*.026,.242,.151,.024,.024,.008);
+          oval("head",glass,s*.026,.242,.157,.019,.019,.007).name = "headlamp";
+        }
+      }
       if (kit.helmetTopper === "visor") {
         oval("head","night",0,.209,.15,.115,.013,.076).rotation.x = .08;
         oval("head","trim",0,.215,.15,.113,.011,.075).rotation.x = .08;
@@ -712,19 +730,41 @@ export function riderGear(body, board, carried = null) {
         box("chest","trim",.186,.068+s*.115,-.222,.043,.03,.094);
       }
     }
+    if (kit.streamer === "patrol" || kit.streamer === "fjord") {
+      const red = kit.streamer === "patrol";
+      const ribbon = printKit(64,384,g=>{
+        g.fillStyle = red ? "#d02d23" : "#087ab1";
+        g.fillRect(0,0,64,384);
+        g.fillStyle = "#fffbec";
+        for (const x of [3,57]) g.fillRect(x,0,4,384);
+        for (const y of [300,342]) g.fillRect(0,y,64,11);
+        g.fillRect(0,316,64,21);
+        g.fillStyle = red ? "#152436" : "#ffba30";
+        g.fillRect(0,321,64,11);
+      });
+      const fabric = paint("wind",{map:ribbon,side:THREE.DoubleSide});
+      oval("chest",red ? "torii":"bluebird",-.139,.253,-.111,.078,.046,.08);
+      streamer = attach("chest",new THREE.PlaneGeometry(1,1,5,24),fabric,-.153,.257,-.157);
+      streamer.name = "wind_streamer";
+    }
     if (kit.specialCape === "lop_cape") {
       cape = attach("chest",new THREE.PlaneGeometry(1,1,16,24),paint("cape",{map:capePrint(),side:THREE.DoubleSide}),0,.256,-.18);
       cape.name = "lop_cape";
     }
     const graphic = paint("deckPrint",{map:deckPrint(kit),roughness:.38});
+    const light = {ice:0x00acff,ember:0xff3708,aurora:0x14fca1}[kit.edgeLight];
+    const edging = light && paint("edge",{color:light,emissive:light,emissiveIntensity:1.35,roughness:.28});
+    function deck(bone, single, x=0, y=0) {
+      const mesh = attach(bone,deckShape(single,kit,edging),edging ? [graphic,edging] : graphic,x,y);
+      mesh.name = "topsheet";
+    }
     if (carried) {
-      if (kit.ride === "board") attach("carried",deckShape(true,kit),graphic).name = "topsheet";
-      else for (const side of [-1,1])
-        attach("carried",deckShape(false,kit),graphic,side*.078,.08).name = "topsheet";
-    } else if (board) attach("board",deckShape(true,kit),graphic).name = "topsheet";
+      if (kit.ride === "board") deck("carried",true);
+      else for (const side of [-1,1]) deck("carried",false,side*.078,.08);
+    } else if (board) deck("board",true);
     for (const s of [-1,1]) {
       const side = s > 0 ? "L" : "R", foot = "ski_"+side, hand = "pole_"+side;
-      if (!board && !carried) attach(foot,deckShape(false,kit),graphic).name = "topsheet";
+      if (!board && !carried) deck(foot,false);
       if (jacket === "puffer") for (let i=0;i<5;i++)
         oval((i<3 ? "arm_" : "forearm_")+side,"jacket",0,-.042-.093*(i%3),0,.106,.086,.106);
       band("forearm_"+side,"trim",-.198,.082,.046,.082);
@@ -790,11 +830,11 @@ export function riderGear(body, board, carried = null) {
     pieces = batchDetails(pieces,eyewear,paint("details",{vertexColors:true,roughness:.55}));
   }
   return {
-    update(kit,k,t,calm,wearLens = true) {
+    update(kit,k,t,calm) {
       fit(kit);
-      for (const mesh of eyewear) mesh.visible = wearLens;
       if (cape) flutter(cape,k,t,false,calm);
       if (tail) flutter(tail,k,t,true,calm);
+      if (streamer) flutter(streamer,k,t,true,calm,true);
     }
   };
 }
@@ -893,14 +933,14 @@ function makeRig(ctx, board, partner) {
       const fig = (kit && kit.ride === "board" && figs.board) || figs.ski;
       const ground = ctx.snow.U;
       if (!k || !k.show || !fig) { group.visible = false; if (!partner) ground.uPress.value = 0; return; }
-      group.visible = partner || !S.helmet;
+      group.visible = true;
       for (const f of [figs.ski, figs.board]) if (f) f.body.visible = f === fig;
       if (kit) wear(kit);
       const onBoard = !!(kit && kit.ride === "board" && fig === figs.board), goofy = onBoard && kit.stance === "goofy";
       ctx.groundNormal(k.x, k.z, lies);
       const cross = (lies[2] * Math.sin(k.a) - lies[0] * Math.cos(k.a)) / lies[1];
       const hard = groomed(k.x, k.z);
-      if (kit) fig.gear.update(kit, k, time, S.calm, partner || S.lens);
+      if (kit) fig.gear.update(kit, k, time, S.calm);
       const walking = !partner && !!S.walk;
       if (walking) {
         k.walk = true;
@@ -914,9 +954,9 @@ function makeRig(ctx, board, partner) {
       }
       const W = bodyPose.update(k, { board: onBoard && !walking, goofy, kit, dt, time, cross, hard, S });
       fig.pose(W, walking && !k.carry);
-      group.rotation.set(k.air ? 0 : Math.atan(-k.slope), k.a + (k.pivotAtGate || 0), 0);
+      group.rotation.set(k.air ? k.wallPitch || 0 : Math.atan(-k.slope), k.a + (k.wallTurn || 0) + (k.pivotAtGate || 0), k.bankRoll || 0, "YXZ");
       // in deep snow you ride in it, not on it: down to the ankles, less at speed, not at all where it is packed or on steel
-      if (S.phase === "creator") sunk = 0;
+      if (k.steel || S.phase === "creator") sunk = 0;
       else sunk += ((k.air || k.steel ? 0 : 1 - hard) * lerp(0.18, 0.13, smooth(3, 16, k.v)) - sunk) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
       group.position.set(k.x, k.y - sunk, k.z);
       worn_.U.uFeet.value = k.y;

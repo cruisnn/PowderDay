@@ -195,8 +195,8 @@ function deckSample(id, asset) {
   return print;
 }
 
-function wardrobe(ctx, preview) {
-  const creator = !!preview;
+function wardrobe(ctx, preview, creator) {
+  const needsPack = ctx.game.state.phase === "run" && ctx.game.state.run === "gate";
   const { game, save, content: { KIT: K } } = ctx;
   const colours = Object.fromEntries(K.colours.map(([id, , hex]) => [id, hex]));
   const prints = new Map();
@@ -215,7 +215,7 @@ function wardrobe(ctx, preview) {
 
   function applyKitPatch(patch) {
     for (const [k, v] of Object.entries(patch)) {
-      if (k === "head" && v !== "helmet") continue;
+      if (k === "head" && v !== "helmet" || needsPack && k === "pack") continue;
       save.rider(k, v);
     }
     preview?.({ focus: "full", back: false });
@@ -240,6 +240,12 @@ function wardrobe(ctx, preview) {
     save.rider(key, value);
     if (page === 0) preview?.({ focus: key === "ride" ? "full" : "gear", back: false });
     if (page === 1) preview?.({ focus: "full", back: key === "pack" });
+    if (page === 3 && key === "edgeLight") preview({ focus:"gear", back:false });
+    if (page === 3 && key === "streamer") preview({ focus:"full", back:true });
+    if (page === 3 && key === "headlamp") {
+      preview({ focus:"head", back:false });
+      if (kit.ride === "board") preview({ angle:kit.stance === "goofy" ? 1.28 : -1.56 });
+    }
     if (page === 2) {
       preview?.({ focus: "head", back: false });
       if (key === "helmetSticker") preview?.({ angle: .94 });
@@ -300,7 +306,7 @@ function wardrobe(ctx, preview) {
           row("poles", "Poles"), row("bootStyle", "Ski boots")),
       group("Boots & bindings", row("boots", "Boots"), row("bindings", "Bindings")));
     if (page === 1) fields.replaceChildren(
-      presetRow, row("pack", "Pack"),
+      presetRow, needsPack ? h("p", null, "Backpack required on Backcountry.") : row("pack", "Pack"),
       group("Outerwear", row("jacketStyle", "Jacket"), patterns.filter(k => !trousers(k)).map(k => row(k, "Jacket pattern")),
         K.options.fit && row("fit", "Fit"),
         row("jacket", "Fabric"), row("trim", "Trim"), row("pantsStyle", "Pants"),
@@ -325,7 +331,13 @@ function wardrobe(ctx, preview) {
       }
       stats.push(["Safety stamps", save.stampCount() + " of 5"],
         ["Glasses on the sill", ctx.content.RESORTS.filter(r => save.hasGlass(r.id)).length + " of " + ctx.content.RESORTS.length]);
-      fields.replaceChildren(h("div.cape-pass", null,
+      fields.replaceChildren(
+        group("Alpine kit",
+          row("streamer","Wind streamer",[["none","Off"],["patrol","Patrol red"],["fjord","Glacier blue"]]),
+          row("edgeLight",board ? "Board edges" : "Ski edges",[["none","Off"],["ice","Ice blue"],["ember","Ember"],["aurora","Aurora"]]),
+          helmet ? row("headlamp","Helmet lamp",[["none","Off"],["beam","White"],["dusk","Amber"]])
+            : h("p",null,"Wear a helmet to fit the lamp.")),
+        h("div.cape-pass", null,
         h("img", { src: ctx.asset("brand/wordmark.svg"), alt: "Love of Powder" }),
         h("h3.lop-small-title", null, "Love of Powder Cape"),
         h("p", null, earned ? "Unlocked. You earned your cape on the mountain." : "Finish a run or land a trick to unlock it. You can try it on now."),
@@ -357,7 +369,7 @@ function wardrobe(ctx, preview) {
   });
   select(0);
   view.el = h("section.gear-card", null,
-    h("header", null, h("div", null, heading, summary), creator ? button(game.state.returnToRack ? "Back to rack" : "Base plaza", () => game.act("plaza"), ".gear-link") : closeButton(() => view.close())),
+    h("header", null, h("div", null, heading, summary), creator && game.state.fromTitle ? button("Back to title", () => game.act("backToTitle"), ".gear-link") : creator ? button(game.state.returnToRack ? "Back to rack" : "Base plaza", () => game.act("plaza"), ".gear-link") : closeButton(() => view.close())),
     tabs,
     fields,
     h("footer", null, creator
@@ -368,15 +380,17 @@ function wardrobe(ctx, preview) {
   return view;
 }
 
-export const squarePanel = ctx => wardrobe(ctx);
-export function creatorView(ctx) {
+export const squarePanel = ctx => studioView(ctx, false);
+export const creatorView = ctx => studioView(ctx, true);
+function studioView(ctx, creator) {
   const zooms = [["full", "Full"], ["head", "Head"], ["gear", "Feet"]].map(([focus, label]) =>
     button(label, () => preview({ focus }), "", { "data-focus": focus }));
   function preview(data) {
     if (data.focus) for (const zoom of zooms) zoom.setAttribute("aria-pressed", String(zoom.getAttribute("data-focus") === data.focus));
     ctx.game.act("preview", data);
   }
-  const card = wardrobe(ctx, preview);
+  if (!creator) ctx.game.act("studio", { on:true });
+  const card = wardrobe(ctx, preview, creator);
   let x = 0;
   const stage = h("div.rider-stage", {
     onpointerdown(e) { if (e.isPrimary && e.button === 0) { x = e.clientX; stage.setPointerCapture(e.pointerId); } },
@@ -391,9 +405,16 @@ export function creatorView(ctx) {
     button("↷", () => preview({ angle: Math.PI / 4 }), "", { "aria-label": "Turn right" }));
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => preview({ rect: stage.getBoundingClientRect() })) : null;
   observer?.observe(stage);
-  return {
+  const view = {
+    label: card.label,
     el: h("section.creator", null, h("div.rider-preview", null, stage, controls), card.el),
     focus: card.focus, hello: "Drag the rider to turn. Use Head or Feet for a closer look.",
-    destroy() { observer?.disconnect(); card.destroy(); }
+    destroy() {
+      observer?.disconnect();
+      card.destroy();
+      if (!creator) ctx.game.act("studio", { on:false });
+    }
   };
+  card.close = () => view.close();
+  return view;
 }

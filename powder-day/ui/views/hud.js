@@ -1,11 +1,11 @@
-import { landingName } from "../../js/names.js";
+import { landingName, slideName } from "../../js/names.js";
 // 7.4 The chairlift ride and the run. The ticket is now clipped to your jacket: small, solid and easy to read
 // over bright snow. Ten times a second it changes text and moves one marker, and nothing else.
 import { h, liveText, num, ja, clock } from "../parts/dom.js";
 import { symbol, runs } from "../parts/symbols.js";
 import { lanyard } from "../parts/things.js";
 import { LINES } from "../../js/lines.js";
-import { GRAB_LIST, grabLabel } from "../../js/ride-input.js";
+import { GRAB_LIST, grabsFor, grabLabel } from "../../js/ride-input.js";
 import { movesFor, moveFor } from "../../js/moves.js";
 import { routeKeys } from "./tour.js";
 
@@ -86,9 +86,27 @@ export function hudView(ctx, { phase }) {
     game.on("run", () => { cue.hidden = true; }));
     el.append(cue);
     const note = h("p.shout", { "aria-hidden": "true" });
-    let noteTimer = 0;
-    const shout = (text, more) => { note.replaceChildren(text, more ? h("b.lop-num", null, more) : ""); note.classList.add("is-up"); clearTimeout(noteTimer); noteTimer = setTimeout(() => note.classList.remove("is-up"), 1500); };
+    let noteTimer = 0, onSteel = "";
+    // The live readout shares the landing callout. Only a scored event
+    // gets points or a timer, so both disappear cleanly on a short miss.
+    off.push(game.on("hud", () => {
+      const k = game.skier;
+      if (k?.slide && k.slideKind) {
+        const name = slideName({ slideKind:k.slideKind, sw:k.railSwitch, dir:k.railDir },
+          k.ride, game.S?.kit?.stance === "goofy");
+        if (onSteel === name) return;
+        clearTimeout(noteTimer);
+        onSteel = name;
+        note.textContent = name;
+        note.classList.add("is-up");
+      } else if (onSteel) {
+        note.classList.remove("is-up");
+        onSteel = "";
+      }
+    }));
+    const shout = (text, more) => { onSteel = ""; note.replaceChildren(text, more ? h("b.lop-num", null, more) : ""); note.classList.add("is-up"); clearTimeout(noteTimer); noteTimer = setTimeout(() => note.classList.remove("is-up"), 1500); };
     off.push(() => clearTimeout(noteTimer), game.on("phase", () => {
+      onSteel = "";
       clearTimeout(noteTimer);
       note.classList.remove("is-up");
     }));
@@ -161,10 +179,7 @@ function rideTools(ctx, off, ticket) {
   const { game } = ctx, s = game.state;
   const button = (text, title, action) => h("button", { type: "button", title, onclick: action }, text);
   const hide = button("Ticket", "Show or hide ticket (H)", () => game.act("ticket"));
-  const view = button("First person", "Switch camera (C)", () => game.act("camera"));
   hide.classList.add("ride-ticket");
-  view.classList.add("ride-camera");
-  const lens = button("Lens", "Wear or remove eyewear (V)", () => game.act("lens"));
   const more = button("Ride", "Ride options", () => {
     const open = tools.classList.toggle("expanded");
     more.setAttribute("aria-expanded", String(open));
@@ -197,16 +212,14 @@ function rideTools(ctx, off, ticket) {
   const outside = e => { if (!menu.hidden && !grab.contains(e.target)) open(false); };
   addEventListener("pointerdown", outside);
   off.push(() => removeEventListener("pointerdown", outside), game.on("letgo", () => open(false)));
-  const tools = h("div.ride-tools", null, h("div.ride-toggles", null, hide, more, view, lens), routes, grab, moveTools(ctx, off));
+  const tools = h("div.ride-tools", null, h("div.ride-toggles", null, hide, more), routes, grab, moveTools(ctx, off));
   const paint = () => {
     ticket.hidden = s.ticket === false;
     hide.setAttribute("aria-pressed", String(!ticket.hidden));
-    view.textContent = s.camera === "helmet" ? "Chase" : "First person";
-    lens.hidden = s.camera !== "helmet";
-    lens.textContent = s.lens ? "Lens off" : "Lens on";
     const ride = game.S?.kit?.ride || ctx.save?.data?.rider?.ride;
     current.textContent = grabLabel(s.grabIndex, ride);
     options.forEach((b, i) => {
+      b.hidden = i >= grabsFor(ride).length;
       b.textContent = grabLabel(i, ride);
       b.setAttribute("aria-pressed", String(i === (s.grabIndex || 0)));
     });
@@ -302,7 +315,7 @@ function liftDeck(ctx, el, off, ticket) {
   }[gate];
   const routes = [
     [3, "groomed", "Groomed Run", "Carve wide turns on the corduroy or slip through a gap in the birches.", "Groomed"],
-    [7.5, "park", "Terrain Park", "Cross between Blue and Red, ride the Pump trail or drop into the Pipe.", "Terrain Park"],
+    [7.5, "park", "Terrain Park", "Take the centre jumps, ride Blue or Red rails, or drop into the Pipe.", "Terrain Park"],
     [12, "gate", "Gated Off-Piste",  "Drop from the ridge into powder, rock bands and birch glades. ", gate === "locked" ? "Avalanche Training" : "Off-Piste Gate"]
   ];
   let mode = ctx.flags.dismiss ? "hidden" : "preview", swipe = null;
